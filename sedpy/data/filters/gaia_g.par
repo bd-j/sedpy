@@ -5,8 +5,6 @@
 # Units of transmission are detector signal/photon, as for the EDR3 curves (Riello 2021, eqs 14 and 16)
 # Values flagged as undefined (99.99) in the original file are set to zero.
 # Gaia DPAC zeropoints for this passband: ZP_VEGA = 25.6273 +/- 0.0015, ZP_AB = 25.7189 +/- 0.0015
-# Note: Gaia DR4 archive magnitudes were computed with the intermediate (v3.4) system;
-# per the page above, G_true = G_archive + 0.0036, BP_true = BP_archive + 0.0060, RP_true = RP_archive
 # Columns are wavelength (AA) and transmission (detector signal/photon)
 #
 3200.0  1.966290e-08

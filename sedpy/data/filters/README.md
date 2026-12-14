@@ -46,11 +46,7 @@
 The default `gaia_g`, `gaia_bp`, and `gaia_rp` curves are the official Gaia DR4
 passbands (`ExtPhotSystemDR4_v3.5`) from
 <https://www.cosmos.esa.int/web/gaia/dr4-passbands>. The (E)DR3 curves that were
-previously the default are kept as `gaia_*_dr3`. Gaia DR4 archive magnitudes
-were computed with an intermediate (v3.4) system; to place them on the official
-v3.5 system ESA gives $G = G_\textrm{archive} + 0.0036$,
-$G_\textrm{BP} = G_\textrm{BP,archive} + 0.0060$, and
-$G_\textrm{RP} = G_\textrm{RP,archive}$.
+previously the default are kept as `gaia_*_dr3`.
 
 ### Galaxy Evolution Explorer (GALEX)
 
