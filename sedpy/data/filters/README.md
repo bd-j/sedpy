@@ -36,9 +36,17 @@
 
 |Filter|Instrument|`sedpy` Name|$\lambda_\textrm{eff}$|$\Delta\lambda_\textrm{eff}$|Comments|
 |:----:|:--------:|:----------:|---------------------:|---------------------------:|:-------|
-|$G$||[`gaia_g`](./gaia_g.par)|588.2 nm|332 nm|EDR3 (Riello21)|
-|$G_\textrm{BP}$|BP|[`gaia_bp`](./gaia_bp.par)|496.4 nm|202.4 nm|EDR3 (Riello21)|
-|$G_\textrm{RP}$|RP|[`gaia_rp`](./gaia_rp.par)|765.9 nm|214.3 nm|EDR3 (Riello21)|
+|$G$||[`gaia_g`](./gaia_g.par)|588.4 nm|325.9 nm|DR4 v3.5 (Evans26, Montegriffo26)|
+|$G_\textrm{BP}$|BP|[`gaia_bp`](./gaia_bp.par)|497.8 nm|199.0 nm|DR4 v3.5 (Evans26, Montegriffo26)|
+|$G_\textrm{RP}$|RP|[`gaia_rp`](./gaia_rp.par)|767.6 nm|219.8 nm|DR4 v3.5 (Evans26, Montegriffo26)|
+|$G$||[`gaia_g_dr3`](./gaia_g_dr3.par)|588.0 nm|331.8 nm|EDR3/DR3 (Riello21)|
+|$G_\textrm{BP}$|BP|[`gaia_bp_dr3`](./gaia_bp_dr3.par)|496.4 nm|202.4 nm|EDR3/DR3 (Riello21)|
+|$G_\textrm{RP}$|RP|[`gaia_rp_dr3`](./gaia_rp_dr3.par)|765.9 nm|214.3 nm|EDR3/DR3 (Riello21)|
+
+The default `gaia_g`, `gaia_bp`, and `gaia_rp` curves are the official Gaia DR4
+passbands (`ExtPhotSystemDR4_v3.5`) from
+<https://www.cosmos.esa.int/web/gaia/dr4-passbands>. The (E)DR3 curves that were
+previously the default are kept as `gaia_*_dr3`.
 
 ### Galaxy Evolution Explorer (GALEX)
 
