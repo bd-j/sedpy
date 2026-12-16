@@ -209,6 +209,47 @@ def test_solar_spectrum():
     assert abs(f.solar_ab_mag - lores) < 0.01
 
 
+def test_rebin():
+    """rebin interpolates where the output is finer than the input, and
+    preserves the integral where it is coarser."""
+    from sedpy.observate import rebin
+    # finer output: an output cell inside one input interval gets the value
+    # of the linear interpolant at its centre (output points evenly spaced,
+    # so the centres are the output points)
+    x = np.linspace(1000., 2000., 11)
+    y = np.sin(x / 50.) + 2
+    xo = np.linspace(1000., 2000., 1001)[5:-5]
+    inside = np.floor((xo - 0.5) / 100.) == np.floor((xo + 0.5) / 100.)
+    assert_allclose(rebin(xo, x, y)[inside], np.interp(xo, x, y)[inside], rtol=1e-12)
+    # coarser output: a line narrower than an output cell keeps its flux,
+    # which interpolation does not
+    xf = np.linspace(1000., 2000., 100001)
+    yf = 1 + 50 * np.exp(-0.5 * ((xf - 1500.3) / 0.2)**2)
+    xc = np.linspace(1000., 2000., 201)
+    total = np.sum(np.diff(xf) * 0.5 * (yf[1:] + yf[:-1]))
+    rc = rebin(xc, xf, yf)
+    widths = np.diff(np.concatenate([[xc[0] - 2.5], 0.5 * (xc[1:] + xc[:-1]), [xc[-1] + 2.5]]))
+    assert_allclose(np.sum(rc * widths), total, rtol=1e-12)
+    assert abs(np.sum(np.interp(xc, xf, yf) * widths) / total - 1) > 1e-2
+    # zero beyond the input, and several spectra at once
+    assert_allclose(rebin([0., 10., 20.], [12., 30.], [1., 1.]), [0., 0.3, 1.])
+    assert rebin(xc, xf, np.vstack([yf, 2 * yf, 3 * yf])).shape == (3, len(xc))
+
+
+def test_filterset_rebin_lines():
+    """A FilterSet on a coarse grid rebins a high resolution source, so that
+    emission lines narrower than a grid cell keep their flux."""
+    from sedpy.observate import FilterSet
+    sw = np.exp(np.arange(np.log(3e3), np.log(1.1e4), 1e-4))
+    sf = (sw / 5e3)**-2
+    for lc in (4861.3, 5006.8, 6562.8, 6583.4, 8000.):
+        sf = sf + 5 * np.exp(-0.5 * ((sw - lc) / 1.0)**2)
+    names = ["sdss_g0", "sdss_r0", "sdss_i0"]
+    direct = observate.getSED(sw, sf, observate.load_filters(names), linear_flux=True)
+    fs = FilterSet(names, dlnlam=1e-3)
+    assert_allclose(fs.get_sed_maggies(sf, sourcewave=sw), direct, rtol=1e-4)
+
+
 def test_chevallard():
     """Chevallard et al. 2013 eqs. 7, 9-11: tau = tau_V (lam/0.55um)^-n with
     n = n_V + b (lam/um - 0.55), n_V = 2.8 / (1 + 3 sqrt(tau_V)) and

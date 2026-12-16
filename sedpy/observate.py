@@ -19,7 +19,7 @@ from .reference_spectra import vega, solar, sedpydir
 
 __all__ = ["Filter", "FilterSet",
            "load_filters", "list_available_filters", "getSED",
-           "air2vac", "vac2air", "Lbol"]
+           "air2vac", "vac2air", "Lbol", "rebin"]
 
 
 lightspeed = 2.998e18  # AA/s
@@ -202,6 +202,10 @@ class Filter(object):
         corresponding to these values are stored as the `inds` attribute (a
         slice object). (with possibly a zero at either end.)
 
+        The transmission is placed on the grid with :py:func:`rebin`, so it
+        is interpolated where the grid is finer than the transmission curve
+        and averaged (preserving its integral) where the grid is coarser.
+
         Parameters
         ----------
         dlnlam : float
@@ -219,9 +223,7 @@ class Filter(object):
         # filter is bracketed and every point lies exactly on the global grid
         lnlam = np.log(wmin) + np.arange(ind_min, ind_max + 1) * dlnlam
         lam = np.exp(lnlam)
-        # TODO: replace with a rebinning
-        trans = np.interp(lam, self.wavelength, self.transmission,
-                          left=0., right=0.)
+        trans = rebin(lam, self.wavelength, self.transmission)
 
         self.wmin = wmin
         self.dlnlam = dlnlam
@@ -586,7 +588,12 @@ class FilterSet(object):
         self.frange = np.array([(f.inds.start, f.inds.stop) for f in self.filters])
 
     def interp_source(self, inwave, sourceflux):
-        """Interpolate spectra onto the global wavelength grid.
+        """Rebin spectra onto the global wavelength grid, with
+        :py:func:`rebin`.  Where the source is sampled more coarsely than the
+        grid this is linear interpolation; where it is sampled more finely,
+        each grid point gets the average of the source over its grid cell, so
+        that features narrower than a cell (e.g. emission lines) keep their
+        flux instead of being point-sampled.
 
         Parameters
         ----------
@@ -599,13 +606,9 @@ class FilterSet(object):
         Returns
         -------
         flux : ndarray of shape ``(N_pix,)`` or ``(N_pix, N_source)``
-           Interpolated flux. Note the transpose relative to input if ``N_source > 1``
+           Rebinned flux. Note the transpose relative to input if ``N_source > 1``
         """
-        sourceflux = np.atleast_2d(sourceflux)
-        # TODO: replace with scipy interpolate for vectorization?
-        # TODO replace with rebinning!!!!
-        flux = np.array([np.interp(self.lam, inwave, s, left=0, right=0)
-                         for s in sourceflux])
+        flux = rebin(self.lam, inwave, np.atleast_2d(sourceflux))
         return np.squeeze(flux.T)
 
     def get_sed_maggies(self, sourceflux, sourcewave=None):
@@ -711,44 +714,74 @@ except(ImportError):
 # -------------
 
 
-def rebin(outwave, wave, trans):
-    """Rebin (instead of interpolate) transmission onto given wavelength array,
-    preserving total transmission.  This is useful if the output wavelength
-    array is more coarseley sampled than the native transmission array, to avoid
-    interpolating over important sharp features in the transmission function
+def rebin(outwave, wave, flux):
+    """Rebin a sampled function onto new wavelengths, preserving its integral.
 
-    Stripped down version of specutils.FluxConservingResampler
+    The input is taken to be the piecewise linear function through the points
+    ``(wave, flux)``, and zero outside ``wave[0]`` to ``wave[-1]``.  Each
+    output value is the average of that function over the output cell centred
+    on it.  Cell edges are the midpoints between output wavelengths; the first
+    and last cells are symmetric about their output wavelength.
 
-    FIXME: implement as NUFFT?  Do something about the jaggedness (high frequency noise)
-    introduced when the output is more finely sampled than the input?
+    The averages are differences of the exact (piecewise quadratic) cumulative
+    integral, so the cost is O((N_in + N_out) log N_in), with no N_out by N_in
+    matrix.  Where the output is sampled more finely than the input, the
+    result matches linear interpolation (exactly, at an output wavelength
+    whose cell lies within one input interval); where it is sampled more
+    coarsely, it is the flux-conserving average, so features narrower than an
+    output cell keep their integral instead of being point-sampled.
+
+    Parameters
+    ----------
+    outwave : ndarray of shape ``(N_out,)``
+        Output wavelengths, ascending, with ``N_out >= 2``.
+
+    wave : ndarray of shape ``(N_in,)``
+        Input wavelengths, ascending, with ``N_in >= 2``.
+
+    flux : ndarray of shape ``(..., N_in)``
+        Input values (e.g. transmission or flux density) at ``wave``.
+
+    Returns
+    -------
+    out : ndarray of shape ``(..., N_out)``
+        The average of the input over each output cell.
     """
-    assert np.all(np.diff(wave) > 0)
-    assert np.all(np.diff(outwave) > 0)
+    outwave = np.asarray(outwave, dtype=float)
+    wave = np.asarray(wave, dtype=float)
+    flux = np.asarray(flux, dtype=float)
+    assert (len(outwave) > 1) and (len(wave) > 1), "need at least two wavelengths"
+    assert np.all(np.diff(wave) > 0), "``wave`` not strictly ascending"
+    assert np.all(np.diff(outwave) > 0), "``outwave`` not strictly ascending"
 
-    # Assume input is based on centers, so we need to work out edges
-    edges = (wave[:-1] + wave[1:]) / 2
-    edges = np.concatenate([[2*edges[0]-edges[1]], edges, [2*edges[-1] - edges[-2]]])
-    inlo, inhi = edges[:-1], edges[1:]
-    edges = (outwave[:-1] + outwave[1:]) / 2
-    edges = np.concatenate([[2*edges[0]-edges[1]], edges, [2*edges[-1] - edges[-2]]])
-    outlo, outhi = edges[:-1], edges[1:]
+    # output cell edges
+    mid = 0.5 * (outwave[1:] + outwave[:-1])
+    edges = np.concatenate([[2 * outwave[0] - mid[0]], mid,
+                            [2 * outwave[-1] - mid[-1]]])
 
-    # Make a huge matrix of the contribution of each input bin to each output bin
-    # Basically a brute force convolution with variable width square kernel
-    l_inf = np.where(inlo > outlo[:, None], inlo, outlo[:, None])
-    l_sup = np.where(inhi < outhi[:, None], inhi, outhi[:, None])
-    resamp_mat = (l_sup - l_inf).clip(0) * (inhi - inlo)
+    # Position of each edge as a fractional index into ``wave``: the edge
+    # lies a fraction ``u`` of the way through input interval ``k``.  Edges
+    # beyond the input are moved to its ends, where the input becomes zero.
+    # (np.interp finds the intervals faster than np.searchsorted does.)
+    n = len(wave)
+    pos = np.interp(edges, wave, np.arange(n, dtype=float))
+    k = np.minimum(pos.astype(np.intp), n - 2)
+    u = pos - k
 
-    # remove any contribution to output bins that aren't totally within the interval of the original bins.
-    left_clip = np.where(outlo - inlo[0] < 0, 0, 1)
-    right_clip = np.where(inhi[-1] - outhi < 0, 0, 1)
-    keep_overlapping_matrix = left_clip * right_clip
-    resamp_mat *= keep_overlapping_matrix[:, None]
+    # Integral of each input interval, and its cumulative sum
+    dw = np.diff(wave)
+    interval = 0.5 * (flux[..., 1:] + flux[..., :-1]) * dw
+    cum = np.concatenate([np.zeros(flux.shape[:-1] + (1,)),
+                          np.cumsum(interval, axis=-1)], axis=-1)
 
-    # Do the convolution
-    out = np.dot(resamp_mat, trans) / resamp_mat.sum(axis=-1)
+    # Integral from the start of interval k to the edge: a fraction u of the
+    # interval's trapezoid, less the quadratic term from the slope across it
+    partial = u * interval[..., k] - 0.5 * u * (1 - u) * (np.diff(flux, axis=-1) * dw)[..., k]
+    # Difference the two parts separately, so that the cumulative sums cancel
+    # exactly for cells within one input interval
+    integral = np.diff(cum[..., k], axis=-1) + np.diff(partial, axis=-1)
 
-    return out
+    return integral / np.diff(edges)
 
 
 def load_filters(filternamelist, **kwargs):
