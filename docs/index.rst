@@ -16,6 +16,7 @@ ustilities for smoothing spectra.
    installation.rst
    transmissions.rst
    quickstart.md
+   projection_methods.md
 
 
 .. toctree::
