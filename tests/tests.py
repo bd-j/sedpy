@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 
+import warnings
 import numpy as np
 from numpy.testing import assert_allclose
 
@@ -207,6 +208,88 @@ def test_solar_spectrum():
     f = observate.Filter("jwst_f1000w")
     lores = f.ab_mag(solar[:, 0], solar[:, 1], lores=True)
     assert abs(f.solar_ab_mag - lores) < 0.01
+
+
+def _reference_counts(f, sw, sf, nsub=8):
+    """Projection of the piecewise linear source through the piecewise linear
+    filter curve, integrated on a grid much finer than either."""
+    try:
+        from numpy import trapezoid
+    except ImportError:
+        from numpy import trapz as trapezoid
+    x = np.union1d(sw, f.wavelength)
+    x = x[(x >= f.wavelength[0]) & (x <= f.wavelength[-1])]
+    fine = np.concatenate([np.linspace(a, b, nsub, endpoint=False)
+                           for a, b in zip(x[:-1], x[1:])] + [x[-1:]])
+    return trapezoid(fine * np.interp(fine, f.wavelength, f.transmission) *
+                     np.interp(fine, sw, sf), fine)
+
+
+def test_auto_projection():
+    """By default obj_counts interpolates whichever of the source and the
+    filter curve is sampled more coarsely within the filter."""
+    from sedpy.reference_spectra import solar
+    # coarse source, narrow band: interpolating the filter onto the source
+    # (lores=False) point-samples the filter curve
+    sw, sf = solar[:, 0].astype(float), solar[:, 1].astype(float)
+    f = observate.Filter("jwst_f164n")
+    ref = _reference_counts(f, sw, sf)
+    assert abs(f.obj_counts(sw, sf) / ref - 1) < 1e-4
+    assert abs(f.obj_counts(sw, sf, lores=False) / ref - 1) > 1e-2, "not exercising the coarse case"
+    # the cached solar magnitude uses the default projection
+    assert abs(f.solar_ab_mag + 2.5 * np.log10(ref / f.ab_zero_counts)) < 1e-4
+
+    # high resolution source with absorption lines, filter curve tabulated at
+    # ~30 points: interpolating the source onto the filter (lores=True)
+    # point-samples the lines
+    sw = np.exp(np.arange(np.log(3e3), np.log(1e4), 1e-4))
+    rng = np.random.default_rng(1)
+    lines = np.sum([np.exp(-0.5 * ((sw - c) / 0.8)**2) for c in rng.uniform(3e3, 1e4, 400)], axis=0)
+    sf = (sw / 5e3)**-2 * (1 - 0.5 * lines.clip(0, 0.9))
+    for name in ["subaru_suprimecam_ia484", "bessell_B"]:
+        f = observate.Filter(name)
+        ref = _reference_counts(f, sw, sf, nsub=4)
+        assert abs(f.obj_counts(sw, sf) / ref - 1) < 1e-4, name
+        assert abs(f.obj_counts(sw, sf, lores=True) / ref - 1) > 1e-2, f"{name}: not exercising the lines case"
+
+
+def test_lores_multiple_sources():
+    """obj_counts_lores accepts several sources, giving the same counts as one
+    source at a time, with the same output shapes as obj_counts_hires."""
+    from sedpy.reference_spectra import solar
+    sw = solar[:, 0].astype(float)
+    rng = np.random.default_rng(2)
+    sf = solar[:, 1] * rng.uniform(0.5, 2.0, (6, 1))
+    f = observate.Filter("jwst_f164n")
+    multi = f.obj_counts_lores(sw, sf)
+    assert multi.shape == (6,)
+    assert_allclose(multi, [f.obj_counts_lores(sw, s) for s in sf], rtol=1e-12)
+    assert np.ndim(f.obj_counts_lores(sw, sf[:1])) == 0
+    mags = observate.getSED(sw, sf, observate.load_filters(["jwst_f164n", "sdss_r0"]))
+    assert mags.shape == (6, 2)
+
+
+def test_coverage_warning():
+    """A CoverageWarning is issued when, and only when, the source spectrum
+    does not cover the wavelengths where the filter transmits."""
+    from sedpy.observate import CoverageWarning, FilterSet
+    sw, sf = observate.vega.T
+    f = observate.Filter("sdss_r0")
+    cut = sw > 0.5 * (f.trans_range[0] + f.trans_range[1])
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        f.ab_mag(sw, sf)
+        FilterSet(["sdss_g0", "sdss_r0"]).get_sed_maggies(sf, sourcewave=sw)
+    assert not [x for x in w if issubclass(x.category, CoverageWarning)]
+    for call in [lambda: f.ab_mag(sw[cut], sf[cut]),
+                 lambda: f.obj_counts_hires(sw[cut], sf[cut]),
+                 lambda: f.obj_counts_lores(sw[cut], sf[cut]),
+                 lambda: FilterSet(["sdss_g0", "sdss_r0"]).get_sed_maggies(sf[cut], sourcewave=sw[cut])]:
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            call()
+        msgs = [str(x.message) for x in w if issubclass(x.category, CoverageWarning)]
+        assert len(msgs) == 1 and "sdss_r0" in msgs[0], msgs
 
 
 def test_rebin():
