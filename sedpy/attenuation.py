@@ -12,7 +12,7 @@ import warnings, sys
 # --------------------
 
 __all__ = ["calzetti", "chevallard", "conroy", "noll",
-           "powerlaw", "drude", "broken_powerlaw",
+           "powerlaw", "drude",
            "cardelli", "smc", "lmc"]
 
 
@@ -102,7 +102,7 @@ def drude(x, x0=4.59, gamma=0.90, **extras):
 
 
 def noll(wave, tau_v=1, delta=0.0, c_r=0.0, Ebump=0.0, **kwargs):
-    r"""Noll 2009 attenuation curve. This is based on the Calzetti curve, with
+    r"""Noll et al. 2009 attenuation curve. This is based on the Calzetti curve, with
     added variable bump (as Drude) and overall slope change.  Any extra
     keywords are passed to the Drude (e.g. x0, gamma, both in inverse microns).
 
@@ -134,8 +134,8 @@ def noll(wave, tau_v=1, delta=0.0, c_r=0.0, Ebump=0.0, **kwargs):
 
 def chevallard(wave, tau_v=1, **kwargs):
     r""" \tau_v dependent attenuation curves matched to disk RT models,
-    as in Chevallard et al. 2013.  No UV bump (or indeed tests in the
-    UV at all).
+    as in Chevallard et al. 2013 (MNRAS 432, 2061; eqs. 7 and 9-11).  No UV
+    bump (or indeed tests in the UV at all).
 
     :param wave:
         The wavelengths at which optical depth estimates are desired.
@@ -148,7 +148,7 @@ def chevallard(wave, tau_v=1, **kwargs):
         The optical depth at each wavelength.
     """
     # missing a UV bump
-    alpha_v = 2.8 / (1 + np.sqrt(tau_v))  # +/- 25%
+    alpha_v = 2.8 / (1 + 3 * np.sqrt(tau_v))  # +/- 25%
     bb = 0.3 - 0.05 * tau_v  # +/- 10%
     alpha = alpha_v + bb * (wave * 1e-4 - 0.55)
     tau_lambda = tau_v * (wave / 5500.0)**(-alpha)
@@ -156,8 +156,8 @@ def chevallard(wave, tau_v=1, **kwargs):
 
 
 def conroy(wave, tau_v=1, R_v=3.1, f_bump=0.6, **kwargs):
-    r""" Conroy & Schiminovich 2010 dust attenuation curves including a
-    decreased UV bump.
+    r""" Conroy, Schiminovich & Blanton 2010 (ApJ 718, 184) dust attenuation
+    curves including a decreased UV bump.
 
     :param wave:
         The wavelengths at which optical depth estimates are desired.
@@ -177,8 +177,9 @@ def conroy(wave, tau_v=1, R_v=3.1, f_bump=0.6, **kwargs):
     :returns tau:
         The optical depth at each wavelength.
     """
-    x = 1e4 / wave
-    nx = x.shape[0]
+    wave = np.asarray(wave, dtype=float)
+    shape = wave.shape
+    x = 1e4 / np.atleast_1d(wave)
     a = np.zeros_like(x)
     b = np.zeros_like(x)
 
@@ -230,32 +231,8 @@ def conroy(wave, tau_v=1, R_v=3.1, f_bump=0.6, **kwargs):
 
     alam[xuv] = (x8 / x[xuv])**(-1.3) * a8
 
-    return tau_v * alam
-
-
-def broken_powerlaw(wave, tau_v=1, alpha=[0.7, 0.7, 0.7],
-                    breaks=[0, 3000, 10000, 4e4], **kwargs):
-    r""" Attenuation curve as in V. Wild et al. 2011, i.e. power-law
-    slope can change between regions.  Superceded by Chevallard 2013
-    for optical/NIR.
-
-    :param wave:
-        The wavelengths at which optical depth estimates are desired.
-
-    :param tau_v: (default: 1)
-        The optical depth at 5500\AA, used to normalize the
-        attenuation curve.
-
-    :returns tau:
-        The optical depth at each wavelength.
-    """
-    if len(breaks) == len(alpha)+1:
-        print("make sure of your power law breaks")
-    tau = np.array(len(wave))
-    for i in range(alpha):
-        inds = (wave > breaks[i]) & (wave <= breaks[i+1])
-        tau[inds] = tau_v * (wave / 5500)**alpha[i]
-    return tau
+    # [()] turns a 0-d result into a scalar
+    return tau_v * alam.reshape(shape)[()]
 
 
 def wg00(wave, tau_v=1, geometry='SHELL', composition='MW',
@@ -271,8 +248,9 @@ def wg00(wave, tau_v=1, geometry='SHELL', composition='MW',
 
 
 def cardelli(wave, tau_v=1, R_v=3.1, **kwargs):
-    r""" Cardelli, Clayton, and Mathis 1998 Milky Way extinction curve,
-    with an update in the near-UV from O'Donnell 1994
+    r""" Cardelli, Clayton, and Mathis 1989 (ApJ 345, 245) Milky Way
+    extinction curve.  This uses the original CCM89 coefficients throughout,
+    i.e. not the O'Donnell 1994 update to the optical.
 
     :param wave:
         The wavelengths at which optical depth estimates are desired.
@@ -290,7 +268,9 @@ def cardelli(wave, tau_v=1, R_v=3.1, **kwargs):
     """
     # if (wave < 1e3).any() :
     #     warnings.warn('Cardelli: extinction not defined (set to zero) below 1000AA')
-    mic = wave*1e-4
+    wave = np.asarray(wave, dtype=float)
+    shape = wave.shape
+    mic = np.atleast_1d(wave) * 1e-4
     x_sup, x_inf = 10.0, 0.3
     x = 1 / mic
     a = np.zeros_like(x)
@@ -332,7 +312,8 @@ def cardelli(wave, tau_v=1, R_v=3.1, **kwargs):
     b[w4] = 13.670 + 4.257 * y - 0.420 * y**2. + 0.374 * y**3.
 
     tau = a + b / R_v
-    return tau_v * tau
+    # [()] turns a 0-d result into a scalar
+    return tau_v * tau.reshape(shape)[()]
 
 
 def smc(wave, tau_v=1, **kwargs):
@@ -348,6 +329,7 @@ def smc(wave, tau_v=1, **kwargs):
     :returns tau:
         The optical depth at each wavelength.
     """
+    wave = np.asarray(wave, dtype=float)
     if (wave < 1e3).any():
         warnings.warn('SMC: extinction extrapolation below 1000AA is poor')
     mic = wave * 1e-4
@@ -381,6 +363,7 @@ def lmc(wave, tau_v=1, **kwargs):
     :returns tau:
         The optical depth at each wavelength.
     """
+    wave = np.asarray(wave, dtype=float)
     if (wave < 1e3).any():
         warnings.warn('LMC: extinction extrapolation below 1000AA is poor')
     mic = wave * 1e-4

@@ -51,7 +51,9 @@ def test_gridded_filters():
     obs['filters'] = observate.load_filters(fnames[good][0:40],
                                             dlnlam=dlnlam, wmin=wmin)
 
-    lnlam = np.exp(np.arange(np.log(wmin), np.log(wmax), dlnlam))
+    # the grid must extend to the point that brackets the reddest filter
+    nlam = int(np.ceil(np.log(wmax / wmin) / dlnlam)) + 1
+    lnlam = np.exp(np.log(wmin) + np.arange(nlam) * dlnlam)
     lnspec = np.interp(lnlam, wave, spec)
 
     m_grid = observate.getSED(lnlam, lnspec, obs['filters'],
@@ -72,6 +74,38 @@ def test_filterset():
 
     good = np.isclose(mags, omags, atol=1.5e-3)
     assert np.all(good), f"filters {np.array(flist)[~good]} failed with {(mags-omags)[~good]}"
+
+
+def test_filterset_grid_alignment():
+    """Gridded filters must sit exactly on the FilterSet grid, so that an AB
+    source projects to 1 maggie, including narrow bands on a coarse grid."""
+    from sedpy.observate import FilterSet
+    flist = [f for f in observate.list_available_filters()
+             if f.startswith("jwst_f") and (f[-1] in "nm")]
+    sw, sf = observate.vega.T
+    omags = observate.getSED(sw, sf, observate.load_filters(flist))
+    for dlnlam in [1e-4, 1e-3]:
+        filterset = FilterSet(flist, dlnlam=dlnlam)
+        for f in filterset.filters:
+            assert_allclose(f.wavelength, filterset.lam[f.inds], rtol=1e-12)
+        ab = observate.Filter.ab_gnu * observate.lightspeed / filterset.lam**2
+        assert_allclose(filterset.get_sed_maggies(ab), 1.0, rtol=1e-6)
+        mags = observate.getSED(sw, sf, filterset)
+        good = np.isclose(mags, omags, atol=2e-3)
+        assert np.all(good), f"dlnlam={dlnlam}: {np.array(flist)[~good]} off by {(mags-omags)[~good]}"
+
+
+def test_filterset_trapz():
+    """The vectorized-trapz projection matches the default projection,
+    including for a filter whose integration window is shifted blueward
+    because it sits at the red end of the grid."""
+    from sedpy.observate import FilterSet
+    sw, sf = observate.vega.T
+    filterset = FilterSet(["wise_w3", "wise_w4"], dlnlam=1e-3)
+    source = np.interp(filterset.lam, sw, sf)
+    maggies = filterset.get_sed_maggies_trapz(source)
+    assert filterset.finds[1, 0] < filterset.fstart[1], "window not shifted; test is not exercising the red end"
+    assert_allclose(maggies, filterset.get_sed_maggies(source), rtol=1e-6)
 
 
 def test_shapes():
@@ -157,6 +191,51 @@ def test_roman_sca_columns():
         for sca, wp in pivots.items():
             f = observate.Filter(f"roman_wfi_{band}", trans_colname=f"sca{sca:02d}")
             assert_allclose(f.wave_pivot, wp, atol=0.1)
+
+
+def test_solar_spectrum():
+    """The solar reference spectrum is finite everywhere and has no gaps in
+    the mid-IR, so the built-in absolute solar magnitudes are defined and do
+    not depend on the projection method there."""
+    from sedpy.reference_spectra import solar
+    assert np.all(np.isfinite(solar))
+    ir = solar[:, 0] > 1e5
+    assert np.diff(np.log(solar[ir, 0])).max() < 0.01
+    # hipparcos_B extends below 925AA, where the model flux was NaN
+    assert np.isfinite(observate.Filter("hipparcos_B").solar_ab_mag)
+    # jwst_f1000w extends past 100200AA, where the model grid jumped to 200000AA
+    f = observate.Filter("jwst_f1000w")
+    lores = f.ab_mag(solar[:, 0], solar[:, 1], lores=True)
+    assert abs(f.solar_ab_mag - lores) < 0.01
+
+
+def test_chevallard():
+    """Chevallard et al. 2013 eqs. 7, 9-11: tau = tau_V (lam/0.55um)^-n with
+    n = n_V + b (lam/um - 0.55), n_V = 2.8 / (1 + 3 sqrt(tau_V)) and
+    b = 0.3 - 0.05 tau_V."""
+    from sedpy import attenuation
+    wave = np.array([4400., 5500., 8800.])
+    for tau_v in [0.25, 1.0, 4.0]:
+        n = 2.8 / (1 + 3 * np.sqrt(tau_v)) + (0.3 - 0.05 * tau_v) * (wave / 1e4 - 0.55)
+        expected = tau_v * (wave / 5500.)**(-n)
+        assert_allclose(attenuation.chevallard(wave, tau_v=tau_v), expected, rtol=1e-12)
+
+
+def test_attenuation_scalar_input():
+    """Scalar (and list) wavelengths give the same values as arrays, and a
+    scalar wavelength gives a scalar."""
+    from sedpy import attenuation
+    wave = np.array([1100., 1500., 2175., 5500., 1.2e4, 4e4])
+    for curve in [attenuation.conroy, attenuation.cardelli,
+                  attenuation.smc, attenuation.lmc]:
+        vec = curve(wave, tau_v=2.0)
+        assert vec.shape == wave.shape
+        for w, v in zip(wave, vec):
+            s = curve(w, tau_v=2.0)
+            assert np.ndim(s) == 0, f"{curve.__name__} returned shape {np.shape(s)} for a scalar"
+            assert_allclose(s, v, rtol=1e-12)
+        assert_allclose(curve(list(wave), tau_v=2.0), vec, rtol=1e-12)
+        assert curve(wave[None, :], tau_v=2.0).shape == (1, len(wave))
 
 
 def test_filter_properties():
