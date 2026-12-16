@@ -51,7 +51,9 @@ def test_gridded_filters():
     obs['filters'] = observate.load_filters(fnames[good][0:40],
                                             dlnlam=dlnlam, wmin=wmin)
 
-    lnlam = np.exp(np.arange(np.log(wmin), np.log(wmax), dlnlam))
+    # the grid must extend to the point that brackets the reddest filter
+    nlam = int(np.ceil(np.log(wmax / wmin) / dlnlam)) + 1
+    lnlam = np.exp(np.log(wmin) + np.arange(nlam) * dlnlam)
     lnspec = np.interp(lnlam, wave, spec)
 
     m_grid = observate.getSED(lnlam, lnspec, obs['filters'],
@@ -72,6 +74,38 @@ def test_filterset():
 
     good = np.isclose(mags, omags, atol=1.5e-3)
     assert np.all(good), f"filters {np.array(flist)[~good]} failed with {(mags-omags)[~good]}"
+
+
+def test_filterset_grid_alignment():
+    """Gridded filters must sit exactly on the FilterSet grid, so that an AB
+    source projects to 1 maggie, including narrow bands on a coarse grid."""
+    from sedpy.observate import FilterSet
+    flist = [f for f in observate.list_available_filters()
+             if f.startswith("jwst_f") and (f[-1] in "nm")]
+    sw, sf = observate.vega.T
+    omags = observate.getSED(sw, sf, observate.load_filters(flist))
+    for dlnlam in [1e-4, 1e-3]:
+        filterset = FilterSet(flist, dlnlam=dlnlam)
+        for f in filterset.filters:
+            assert_allclose(f.wavelength, filterset.lam[f.inds], rtol=1e-12)
+        ab = observate.Filter.ab_gnu * observate.lightspeed / filterset.lam**2
+        assert_allclose(filterset.get_sed_maggies(ab), 1.0, rtol=1e-6)
+        mags = observate.getSED(sw, sf, filterset)
+        good = np.isclose(mags, omags, atol=2e-3)
+        assert np.all(good), f"dlnlam={dlnlam}: {np.array(flist)[~good]} off by {(mags-omags)[~good]}"
+
+
+def test_filterset_trapz():
+    """The vectorized-trapz projection matches the default projection,
+    including for a filter whose integration window is shifted blueward
+    because it sits at the red end of the grid."""
+    from sedpy.observate import FilterSet
+    sw, sf = observate.vega.T
+    filterset = FilterSet(["wise_w3", "wise_w4"], dlnlam=1e-3)
+    source = np.interp(filterset.lam, sw, sf)
+    maggies = filterset.get_sed_maggies_trapz(source)
+    assert filterset.finds[1, 0] < filterset.fstart[1], "window not shifted; test is not exercising the red end"
+    assert_allclose(maggies, filterset.get_sed_maggies(source), rtol=1e-6)
 
 
 def test_shapes():

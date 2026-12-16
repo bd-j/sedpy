@@ -215,8 +215,9 @@ class Filter(object):
         # wmin, wmax, and dlnlam
         ind_min = int(np.floor((np.log(self.wavelength.min()) - np.log(wmin)) / dlnlam))
         ind_max = int(np.ceil((np.log(self.wavelength.max()) - np.log(wmin)) / dlnlam))
-        lnlam = np.linspace(ind_min * dlnlam + np.log(wmin),
-                            ind_max * dlnlam + np.log(wmin), ind_max - ind_min)
+        # Global grid points ind_min through ind_max *inclusive*, so that the
+        # filter is bracketed and every point lies exactly on the global grid
+        lnlam = np.log(wmin) + np.arange(ind_min, ind_max + 1) * dlnlam
         lam = np.exp(lnlam)
         # TODO: replace with a rebinning
         trans = np.interp(lam, self.wavelength, self.transmission,
@@ -224,7 +225,7 @@ class Filter(object):
 
         self.wmin = wmin
         self.dlnlam = dlnlam
-        self.inds = slice(ind_min, ind_max)
+        self.inds = slice(ind_min, ind_max + 1)
         self._wavelength = lam
         self._transmission = trans
         self.dwave = np.gradient(lam)
@@ -551,8 +552,11 @@ class FilterSet(object):
         self.wmax = np.exp(np.log(wmax) + dlnlam)
         self.dlnlam = dlnlam
 
-        # Build the wavelength grid
-        self.lnlam = np.arange(np.log(self.wmin), np.log(self.wmax), self.dlnlam)
+        # Build the wavelength grid.  Use an explicit point count, computed
+        # the same way as the last index in Filter.gridify_transmission, so
+        # the grid always holds the reddest filter's last (bracketing) point.
+        nlam = int(np.ceil((np.log(wmax) - np.log(self.wmin)) / self.dlnlam)) + 1
+        self.lnlam = np.log(self.wmin) + np.arange(nlam) * self.dlnlam
         self.lam = np.exp(self.lnlam)
 
         # build the filters on that grid
@@ -637,29 +641,31 @@ class FilterSet(object):
         self.fstart = np.array([f.inds.start for f in self.filters])
         self.fstop = np.array([f.inds.stop for f in self.filters])
         self.nf = self.fstop - self.fstart
+        nmax = self.nf.max()
 
-        # build an index array in lnlam that produces (nfilter, nf.max()) shape array
-        self.finds = self.fstart[:, None] + range(self.nf.max())
-        finds_right = self.fstop[:, None] - range(self.nf.max())[::-1]
-        right = self.finds.max(axis=-1) >= len(self.lam)
-        self.finds[right, :] = finds_right[right, :]
+        # Build an index array in lnlam of shape (nfilter, nmax).  Each filter
+        # gets a window of nmax grid points that contains the whole filter.
+        # The window starts at the filter's first point, unless that would run
+        # past the red end of the grid, in which case it is moved blueward.
+        wstart = np.minimum(self.fstart, len(self.lam) - nmax)
+        self.finds = wstart[:, None] + np.arange(nmax)
 
-        # fill the transmission arrays, shifting some to the right (i.e. zero padding on the left)
-        # to make them fit.  Note this is T \times \lambda, but *not* times dw
-        self.trans_dw = np.zeros([len(self.filters), self.nf.max()])
+        # fill the transmission arrays, zero padding each filter within its
+        # window.  Note this is T \times \lambda, but *not* times dw
+        self.trans_dw = np.zeros([len(self.filters), nmax])
         for j, f in enumerate(self.filters):
-            #dwave = np.gradient(self.lam[f.inds])
             t = f.transmission[:] * f.wavelength[:] / ab_counts[j]
-            if right[j]:
-                self.trans_dw[j, -self.nf[j]:] = t
-            else:
-                self.trans_dw[j, :self.nf[j]] = t
+            offset = self.fstart[j] - wstart[j]
+            self.trans_dw[j, offset:offset + self.nf[j]] = t
 
     def get_sed_maggies_trapz(self, sourceflux, sourcewave=None):
         """Use vectorized trapz to project filters.  This can be
-        slower than the default get_sed_maggies
+        slower than the default get_sed_maggies.  Only a single source
+        spectrum is supported.
         """
         # NOTE: THIS IS SLOWER THAN GET_SED_MAGGIES
+        if not hasattr(self, "trans_dw"):
+            self._build_trans_chunks()
         if sourcewave is not None:
             flux = self.interp_source(sourcewave, sourceflux)
         else:
