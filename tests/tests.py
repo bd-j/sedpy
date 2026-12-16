@@ -193,6 +193,22 @@ def test_roman_sca_columns():
             assert_allclose(f.wave_pivot, wp, atol=0.1)
 
 
+def test_solar_spectrum():
+    """The solar reference spectrum is finite everywhere and has no gaps in
+    the mid-IR, so the built-in absolute solar magnitudes are defined and do
+    not depend on the projection method there."""
+    from sedpy.reference_spectra import solar
+    assert np.all(np.isfinite(solar))
+    ir = solar[:, 0] > 1e5
+    assert np.diff(np.log(solar[ir, 0])).max() < 0.01
+    # hipparcos_B extends below 925AA, where the model flux was NaN
+    assert np.isfinite(observate.Filter("hipparcos_B").solar_ab_mag)
+    # jwst_f1000w extends past 100200AA, where the model grid jumped to 200000AA
+    f = observate.Filter("jwst_f1000w")
+    lores = f.ab_mag(solar[:, 0], solar[:, 1], lores=True)
+    assert abs(f.solar_ab_mag - lores) < 0.01
+
+
 def test_filter_properties():
     """Compare to the values obtained from the K-correct code
     (which uses a slightly different Vega spectrum)
