@@ -4,4 +4,7 @@ dist/
 *.pyc
 __pycache__
 .vscode
-junk
+_version.py
+_build
+docs/misc
+docs/branch_plans
