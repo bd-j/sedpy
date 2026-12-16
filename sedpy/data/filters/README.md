@@ -61,7 +61,7 @@ previously the default are kept as `gaia_*_dr3`.
 |:----:|:--------:|:----------:|---------------------:|---------------------------:|:-------|
 |$70\ \textrm{μm}$|PACS|[`herschel_pacs_70`](./herschel_pacs_70.par)|70.02 μm|16.94 μm||
 |$100\ \textrm{μm}$|PACS|[`herschel_pacs_100`](./herschel_pacs_100.par)|99.60 μm|25.41 μm||
-|$160\ \textrm{μm}$|PACS|[`herschel_pacs_160`](./herschel_pacs_160.par)|158.6 μm|53.13 μm||
+|$160\ \textrm{μm}$|PACS|[`herschel_pacs_160`](./herschel_pacs_160.par)|158.6 μm|53.13 μm|Low-level red tail (~1e-4 of peak), still above 1e-5 at the 500 μm end of the curve|
 |$250\ \textrm{μm}$|SPIRE|[`herschel_spire_250`](./herschel_spire_250.par)|246.1 μm|54.32 μm||
 |$350\ \textrm{μm}$|SPIRE|[`herschel_spire_350`](./herschel_spire_350.par)|345.5 μm|74.97 μm||
 |$500\ \textrm{μm}$|SPIRE|[`herschel_spire_500`](./herschel_spire_500.par)|493.1 μm|139.6 μm||
@@ -71,7 +71,7 @@ previously the default are kept as `gaia_*_dr3`.
 |Filter|`sedpy` Name|$\lambda_\textrm{eff}$|$\Delta\lambda_\textrm{eff}$|Comments|
 |:----:|:----------:|---------------------:|---------------------------:|:-------|
 |$H$|[`hipparcos_H`](./hipparcos_H.par)|519.0 nm|198.5 nm||
-|$B$|[`hipparcos_B`](./hipparcos_B.par)|413.1 nm|71.4 nm||
+|$B$|[`hipparcos_B`](./hipparcos_B.par)|418.0 nm|61.3 nm|Corrected 12/26: a spurious zero at 50 nm (typo for 350 nm) had added a fake UV ramp|
 |$V$|[`hipparcos_V`](./hipparcos_V.par)|527.8 nm|91.2 nm||
 
 ### Hubble Space Telescope (HST)
@@ -86,20 +86,20 @@ previously the default are kept as `gaia_*_dr3`.
 |$\textrm{F775W}$|ACS (WFC)|[`acs_wfc_f775w`](./acs_wfc_f775w.par)|766.9 nm|102.3 nm||
 |$\textrm{F814W}$|ACS (WFC)|[`acs_wfc_f814w`](./acs_wfc_f814w.par)|800.6 nm|153.8 nm||
 |$\textrm{F850LP}$|ACS (WFC)|[`acs_wfc_f850lp`](./acs_wfc_f850lp.par)|900.5 nm|124.1 nm||
-|$\textrm{F225W}$|WFC3 (UVIS)|[`wfc3_uvis_f225w`](./wfc3_uvis_f225w.par)|235.9 nm|41.8 nm||
-|$\textrm{F275W}$|WFC3 (UVIS)|[`wfc3_uvis_f275w`](./wfc3_uvis_f275w.par)|270.0 nm|38.71 nm||
-|$\textrm{F336W}$|WFC3 (UVIS)|[`wfc3_uvis_f336w`](./wfc3_uvis_f336w.par)|334.7 nm|37.31 nm||
+|$\textrm{F225W}$|WFC3 (UVIS)|[`wfc3_uvis_f225w`](./wfc3_uvis_f225w.par)|235.9 nm|41.8 nm|Red leak: far low-level tail (≲1e-4 of peak) to 970 nm; ~19% of counts for a 3500 K blackbody|
+|$\textrm{F275W}$|WFC3 (UVIS)|[`wfc3_uvis_f275w`](./wfc3_uvis_f275w.par)|270.0 nm|38.71 nm|Red leak: far low-level tail (≲1e-4 of peak) to 880 nm; ~2% of counts for a 3500 K blackbody|
+|$\textrm{F336W}$|WFC3 (UVIS)|[`wfc3_uvis_f336w`](./wfc3_uvis_f336w.par)|334.7 nm|37.31 nm|Far low-level red leak (~3e-5 of peak at 690-730 nm)|
 |$\textrm{F390W}$|WFC3 (UVIS)|[`wfc3_uvis_f390w`](./wfc3_uvis_f390w.par)|390.1 nm|68.57 nm|Average of UVIS1 and UVIS2|
 |$\textrm{F475W}$|WFC3 (UVIS)|[`wfc3_uvis_f475w`](./wfc3_uvis_f475w.par)|473.6 nm|99.19 nm||
 |$\textrm{F555W}$|WFC3 (UVIS)|[`wfc3_uvis_f555w`](./wfc3_uvis_f555w.par)|525.6 nm|121.8 nm||
 |$\textrm{F606W}$|WFC3 (UVIS)|[`wfc3_uvis_f606w`](./wfc3_uvis_f606w.par)|581.3 nm|154.6 nm||
 |$\textrm{F814W}$|WFC3 (UVIS)|[`wfc3_uvis_f814w`](./wfc3_uvis_f814w.par)|797.3 nm|156.2 nm||
-|$\textrm{F098M}$|WFC3 (IR)|[`wfc3_ir_f098m`](./wfc3_ir_f098m.par)|0.984 μm|117.8 nm||
-|$\textrm{F105W}$|WFC3 (IR)|[`wfc3_ir_f105w`](./wfc3_ir_f105w.par)|1.048 μm|199.1 nm||
+|$\textrm{F098M}$|WFC3 (IR)|[`wfc3_ir_f098m`](./wfc3_ir_f098m.par)|0.984 μm|117.8 nm|Low-level out-of-band floor (~1e-4 of peak) across 0.8-1.7 μm|
+|$\textrm{F105W}$|WFC3 (IR)|[`wfc3_ir_f105w`](./wfc3_ir_f105w.par)|1.048 μm|199.1 nm|Low-level out-of-band floor (~1e-4 of peak) across 0.8-1.7 μm|
 |$\textrm{F110W}$|WFC3 (IR)|[`wfc3_ir_f110w`](./wfc3_ir_f110w.par)|1.136 μm|336.4 nm||
 |$\textrm{F125W}$|WFC3 (IR)|[`wfc3_ir_f125w`](./wfc3_ir_f125w.par)|1.241 μm|204.2 nm||
-|$\textrm{F140W}$|WFC3 (IR)|[`wfc3_ir_f140w`](./wfc3_ir_f140w.par)|1.383 μm|267.6 nm||
-|$\textrm{F160W}$|WFC3 (IR)|[`wfc3_ir_f160w`](./wfc3_ir_f160w.par)|1.532 μm|194.5 nm||
+|$\textrm{F140W}$|WFC3 (IR)|[`wfc3_ir_f140w`](./wfc3_ir_f140w.par)|1.383 μm|267.6 nm|Low-level out-of-band floor (~1e-4 of peak) across 0.8-1.7 μm|
+|$\textrm{F160W}$|WFC3 (IR)|[`wfc3_ir_f160w`](./wfc3_ir_f160w.par)|1.532 μm|194.5 nm|Low-level out-of-band floor (~1e-4 of peak) across 0.8-1.7 μm|
 
 ### James Webb Space Telescope (JWST)
 
@@ -176,6 +176,12 @@ detector names `WFI01`-`WFI18`; the curves are identical to the STPSF (2.2.0,
 
 There are 6 `SPHEREx` 'bands' beginning with `band1`, each having 17 channels per band accessed using `trans_colname='ch??'`, beginning with `ch01`.  So, e.g. ``filt=Filter("spherex_band2", trans_colname="ch14")`` gets you the 14th channel of the 2nd band.
 
+Every channel's curve sits on a noisy pedestal at roughly 1e-3 to 1e-2 of peak that spans the
+whole band file, with zeros where negative values were clipped.  This looks like measurement
+noise rather than real transmission, but it carries a non-negligible share of each channel's
+response for a flat-$f_\nu$ source: a median of 6% (up to 7.5%) in band 1, 3% in band 2, and
+about 0.5-1.5% in bands 3-6.
+
 ### Spitzer Space Telescope
 
 |Filter|Instrument|`sedpy` Name|$\lambda_\textrm{eff}$|$\Delta\lambda_\textrm{eff}$|Comments|
@@ -201,9 +207,9 @@ There are 6 `SPHEREx` 'bands' beginning with `band1`, each having 17 channels pe
 
 |Filter|Instrument|`sedpy` Name|$\lambda_\textrm{eff}$|$\Delta\lambda_\textrm{eff}$|Comments|
 |:----:|:--------:|:----------:|---------------------:|---------------------------:|:-------|
-|$w1$|UVOT|[`uvot_w1`](./uvot_w1.par)|251.7 nm|93.8 nm||
-|$w2$|UVOT|[`uvot_w2`](./uvot_w2.par)|201.0 nm|67.2 nm||
-|$m2$|UVOT|[`uvot_m2`](./uvot_m2.par)|223.0 nm|45.9 nm||
+|$w1$|UVOT|[`uvot_w1`](./uvot_w1.par)|251.7 nm|93.8 nm|Red leak: ~20% of counts for a 3500 K blackbody|
+|$w2$|UVOT|[`uvot_w2`](./uvot_w2.par)|201.0 nm|67.2 nm|Red leak (≲1e-3 of peak, to 800 nm): ~70% of counts for a 3500 K blackbody|
+|$m2$|UVOT|[`uvot_m2`](./uvot_m2.par)|223.0 nm|45.9 nm|Red leak: ~10% of counts for a 3500 K blackbody|
 
 
 
@@ -232,9 +238,9 @@ There are 6 `SPHEREx` 'bands' beginning with `band1`, each having 17 channels pe
 
 |Filter|Instrument|`sedpy` Name|$\lambda_\textrm{eff}$|$\Delta\lambda_\textrm{eff}$|Comments|
 |:----:|:--------:|:----------:|---------------------:|---------------------------:|:-------|
-|$u_s\ \textrm{(9301)}$|MegaCam|[`cfht_megacam_us_9301`](./cfht_megacam_us_9301.par)|381.3 nm|55.39 nm||
+|$u_s\ \textrm{(9301)}$|MegaCam|[`cfht_megacam_us_9301`](./cfht_megacam_us_9301.par)|381.3 nm|55.39 nm|Red leak: secondary lobe at ~2% of peak near 508 nm; ~4% of counts for a 3500 K blackbody|
 |$g_s\ \textrm{(9401)}$|MegaCam|[`cfht_megacam_gs_9401`](./cfht_megacam_gs_9401.par)|483.3 nm|99.01 nm||
-|$r_s\ \textrm{(9601)}$|MegaCam|[`cfht_megacam_rs_9601`](./cfht_megacam_rs_9601.par)|622.4 nm|86.20 nm||
+|$r_s\ \textrm{(9601)}$|MegaCam|[`cfht_megacam_rs_9601`](./cfht_megacam_rs_9601.par)|622.4 nm|86.20 nm|Low-level blue (370-550 nm) and red (720-820 nm) leaks, ≲1e-3 of peak|
 |$i_s\ \textrm{(9701)}$|MegaCam|[`cfht_megacam_is_9701`](./cfht_megacam_is_9701.par)|765.1 nm|102.0 nm||
 |$z_s\ \textrm{(9801)}$|MegaCam|[`cfht_megacam_zs_9801`](./cfht_megacam_zs_9801.par)|884.7 nm|108.7 nm||
 |$J\ \textrm{(8101)}$|WIRCam|[`cfht_wircam_J_8101`](./cfht_wircam_J_8101.par)|1.251 μm|108.0 nm||
@@ -246,7 +252,7 @@ There are 6 `SPHEREx` 'bands' beginning with `band1`, each having 17 channels pe
 |Filter|Instrument|`sedpy` Name|$\lambda_\textrm{eff}$|$\Delta\lambda_\textrm{eff}$|Comments|
 |:----:|:--------:|:----------:|---------------------:|---------------------------:|:-------|
 |$g$|LRIS|[`keck_lris_g`](./keck_lris_g.par)|473.3 nm|66.87 nm||
-|$R_s$|LRIS|[`keck_lris_Rs`](./keck_lris_Rs.par)|678.7 nm|103.6 nm||
+|$R_s$|LRIS|[`keck_lris_Rs`](./keck_lris_Rs.par)|678.7 nm|103.6 nm|Red leak: ~1% of peak from 760 nm, rising to 3% at the 980 nm end of the curve; blue pedestal at ~2e-3 of peak from 480 nm|
 
 ### Nicholas U. Mayall Telescope
 
@@ -265,7 +271,7 @@ There are 6 `SPHEREx` 'bands' beginning with `band1`, each having 17 channels pe
 |Filter|Instrument|`sedpy` Name|$\lambda_\textrm{eff}$|$\Delta\lambda_\textrm{eff}$|Comments|
 |:----:|:--------:|:----------:|---------------------:|---------------------------:|:-------|
 |$U_{38}\ \textrm{(ESO 841)}$|WFI|[`mpgeso_wfi_U38_eso841`](./mpgeso_wfi_U38_eso841.par)|368.2 nm|29.64 nm||
-|$B\ \textrm{(ESO 842)}$|WFI|[`mpgeso_wfi_B_eso842`](./mpgeso_wfi_B_eso842.par)|457.3 nm|68.16 nm||
+|$B\ \textrm{(ESO 842)}$|WFI|[`mpgeso_wfi_B_eso842`](./mpgeso_wfi_B_eso842.par)|457.3 nm|68.16 nm|Red leak: isolated lobe at ~5e-3 of peak near 672 nm|
 |$V\ \textrm{(ESO 843)}$|WFI|[`mpgeso_wfi_V_eso843`](./mpgeso_wfi_V_eso843.par)|536.0 nm|61.65 nm||
 |$R_c\ \textrm{(ESO 844)}$|WFI|[`mpgeso_wfi_Rc_eso844`](./mpgeso_wfi_Rc_eso844.par)|646.5 nm|110.6 nm||
 |$I_c\ \textrm{(ESO 845)}$|WFI|[`mpgeso_wfi_Ic_eso845`](./mpgeso_wfi_Ic_eso845.par)|859.5 nm|139.9 nm||
@@ -329,16 +335,16 @@ There are 6 `SPHEREx` 'bands' beginning with `band1`, each having 17 channels pe
 
 |Filter|Instrument|`sedpy` Name|$\lambda_\textrm{eff}$|$\Delta\lambda_\textrm{eff}$|Comments|
 |:----:|:--------:|:----------:|---------------------:|---------------------------:|:-------|
-|$\textrm{Z}$|VIRCAM|[`vista_vircam_Z`](./vista_vircam_Z.par)|878.3 nm|86.8 nm|Filter+QE+atm|
-|$\textrm{Y}$|VIRCAM|[`vista_vircam_Y`](./vista_vircam_Y.par)|1.020 μm|78.3 nm|Filter+QE+atm|
-|$\textrm{J}$|VIRCAM|[`vista_vircam_J`](./vista_vircam_J.par)|1.251 μm|122.7 nm|Filter+QE+atm|
-|$\textrm{H}$|VIRCAM|[`vista_vircam_H`](./vista_vircam_H.par)|1.639 μm|201.9 nm|Filter+QE+atm|
-|$\textrm{KS}$|VIRCAM|[`vista_vircam_Ks`](./vista_vircam_Ks.par)|2.145 μm|261.5 nm|Filter+QE+atm|
-|$\textrm{Z}$|VIRCAM|[`vista_vircam_Z_FILTER`](./vista_vircam_Z_FILTER.par)|831.5 nm|734.6 nm|Filter only|
-|$\textrm{Y}$|VIRCAM|[`vista_vircam_Y_FILTER`](./vista_vircam_Y_FILTER.par)|1027.2 nm|223.9 nm|Filter only|
-|$\textrm{J}$|VIRCAM|[`vista_vircam_J_FILTER`](./vista_vircam_J_FILTER.par)|1256.8 nm|229.3 nm|Filter only|
-|$\textrm{H}$|VIRCAM|[`vista_vircam_H_FILTER`](./vista_vircam_H_FILTER.par)|1639.7 nm|207.1 nm|Filter only|
-|$\textrm{KS}$|VIRCAM|[`vista_vircam_Ks_FILTER`](./vista_vircam_Ks_FILTER.par)|2139.6 nm|267.4 nm|Filter only|
+|$\textrm{Z}$|VIRCAM|[`vista_vircam_Z`](./vista_vircam_Z.par)|878.3 nm|86.8 nm|Filter+QE+atm; far red leak (≲4e-3 of peak) at 2.0-2.6 μm|
+|$\textrm{Y}$|VIRCAM|[`vista_vircam_Y`](./vista_vircam_Y.par)|1.020 μm|78.3 nm|Filter+QE+atm; far low-level red leaks (≲1e-3 of peak) at 1.3-1.6 and 2.5-3.1 μm|
+|$\textrm{J}$|VIRCAM|[`vista_vircam_J`](./vista_vircam_J.par)|1.251 μm|122.7 nm|Filter+QE+atm; far low-level blue (~3e-4 of peak, 0.86 μm) and red (≲6e-4, to 3.1 μm) leaks|
+|$\textrm{H}$|VIRCAM|[`vista_vircam_H`](./vista_vircam_H.par)|1.639 μm|201.9 nm|Filter+QE+atm; far low-level blue leak (~1.5e-3 of peak at 0.86 μm)|
+|$\textrm{KS}$|VIRCAM|[`vista_vircam_Ks`](./vista_vircam_Ks.par)|2.145 μm|261.5 nm|Filter+QE+atm; blue leak: secondary lobe at ~1% of peak near 1.19 μm|
+|$\textrm{Z}$|VIRCAM|[`vista_vircam_Z_FILTER`](./vista_vircam_Z_FILTER.par)|831.5 nm|734.6 nm|Filter only; strong blue leak, rising to 17% of peak at the 200 nm end of the curve; red leaks up to 2% of peak near 4 μm, out to 10 μm|
+|$\textrm{Y}$|VIRCAM|[`vista_vircam_Y_FILTER`](./vista_vircam_Y_FILTER.par)|1027.2 nm|223.9 nm|Filter only; red leak: lobe at ~2% of peak near 3.1 μm|
+|$\textrm{J}$|VIRCAM|[`vista_vircam_J_FILTER`](./vista_vircam_J_FILTER.par)|1256.8 nm|229.3 nm|Filter only; red leak: lobe at ~4% of peak near 3.1 μm|
+|$\textrm{H}$|VIRCAM|[`vista_vircam_H_FILTER`](./vista_vircam_H_FILTER.par)|1639.7 nm|207.1 nm|Filter only; low-level blue lobe (~2e-3 of peak at 0.86 μm) and red floor (≲6e-4) at 2.3-3.2 μm|
+|$\textrm{KS}$|VIRCAM|[`vista_vircam_Ks_FILTER`](./vista_vircam_Ks_FILTER.par)|2139.6 nm|267.4 nm|Filter only; blue leak: secondary lobe at ~1% of peak near 1.19 μm|
 
 ### Very Large Telescope (VLT) Array
 
@@ -348,7 +354,7 @@ There are 6 `SPHEREx` 'bands' beginning with `band1`, each having 17 channels pe
 |$H$|ISAAC|[`vlt_isaac_H`](./vlt_isaac_H.par)|1.645 μm|199.2 nm||
 |$K_s$|ISAAC|[`vlt_isaac_Ks`](./vlt_isaac_Ks.par)|2.164 μm|185.5 nm||
 |$U$|VIMOS|[`vlt_vimos_U`](./vlt_vimos_U.par)|374.2 nm|39.07 nm||
-|$R$|VIMOS|[`vlt_vimos_R`](./vlt_vimos_R.par)|641.7 nm|94.24 nm||
+|$R$|VIMOS|[`vlt_vimos_R`](./vlt_vimos_R.par)|641.7 nm|94.24 nm|Red leak: pedestal at ~1e-3 of peak from 720 nm to the 1 μm end of the curve; blue pedestal at ~5e-4|
 
 ### BASS and MzLS (https://legacysurvey.org)
 
@@ -357,3 +363,26 @@ There are 6 `SPHEREx` 'bands' beginning with `band1`, each having 17 channels pe
 |$g$|90-Prime|[`bass_g`](./bass_g.par)|472.1 nm|100.2 nm||
 |$r$|90-Prime|[`bass_r`](./bass_r.par)|637.0 nm|97.76 nm||
 |$z$|Mosaic-3|[`mzls_z`](./mzls_z.par)|917.9 nm|100.7 nm||
+
+## Out-of-band transmission
+
+The notes on out-of-band transmission in the Comments columns above come from a
+scan of all the curves (12/26).  Levels are relative to the peak transmission;
+transmission below 1e-5 of peak is treated as zero, as `sedpy` does when it
+loads a curve (`min_trans=1e-5`).  A "far" leak is separated from the main
+passband (the region above 1% of peak around the peak) by more than about one
+passband width.  Where a share of counts is given, it is the fraction of the
+detected counts from a 3500 K blackbody that fall outside the main passband; for
+a flat-$f_\nu$ source the shares are much smaller.
+
+Curves not listed in the tables above:
+
+- `lsst_baseline_u`: red leak, a pedestal at ~3e-4 of peak from 500 nm to
+  1.07 μm; ~5% of counts for a 3500 K blackbody.
+- `lsst_baseline_g`, `lsst_baseline_i`, `lsst_baseline_z`, `lsst_baseline_y`:
+  low-level out-of-band floors (~1e-4 of peak) across 0.34-1.05 μm.
+  `lsst_baseline_r` has scattered features at ≲1e-4 of peak.
+- `jwst_niriss_f158m`: blue leak, a lobe at ~2.5e-3 of peak near 0.84 μm.
+- `jwst_niriss_f277w`: far low-level blue leak (≲1e-4 of peak) at 0.83-1.33 μm.
+- `spitzer_irs_16`: red leak, lobes up to ~5% of peak near 27-30 μm (~1% of
+  counts for a flat-$f_\nu$ source).
