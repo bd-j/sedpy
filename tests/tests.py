@@ -209,6 +209,18 @@ def test_solar_spectrum():
     assert abs(f.solar_ab_mag - lores) < 0.01
 
 
+def test_chevallard():
+    """Chevallard et al. 2013 eqs. 7, 9-11: tau = tau_V (lam/0.55um)^-n with
+    n = n_V + b (lam/um - 0.55), n_V = 2.8 / (1 + 3 sqrt(tau_V)) and
+    b = 0.3 - 0.05 tau_V."""
+    from sedpy import attenuation
+    wave = np.array([4400., 5500., 8800.])
+    for tau_v in [0.25, 1.0, 4.0]:
+        n = 2.8 / (1 + 3 * np.sqrt(tau_v)) + (0.3 - 0.05 * tau_v) * (wave / 1e4 - 0.55)
+        expected = tau_v * (wave / 5500.)**(-n)
+        assert_allclose(attenuation.chevallard(wave, tau_v=tau_v), expected, rtol=1e-12)
+
+
 def test_filter_properties():
     """Compare to the values obtained from the K-correct code
     (which uses a slightly different Vega spectrum)
