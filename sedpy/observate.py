@@ -13,16 +13,24 @@ except(ImportError):
     from numpy import trapz as trapezoid
 
 import os
+import warnings
 from importlib.resources import files
 from .reference_spectra import vega, solar, sedpydir
 
 
 __all__ = ["Filter", "FilterSet",
            "load_filters", "list_available_filters", "getSED",
-           "air2vac", "vac2air", "Lbol"]
+           "air2vac", "vac2air", "Lbol", "rebin", "CoverageWarning"]
 
 
 lightspeed = 2.998e18  # AA/s
+
+
+class CoverageWarning(UserWarning):
+    """Issued when a source spectrum does not cover the full wavelength range
+    over which a filter transmits.  The flux outside the spectrum is then
+    treated as zero, so the projection is truncated."""
+    pass
 
 
 class Filter(object):
@@ -194,6 +202,38 @@ class Filter(object):
         self._wavelength = self._wavelength[inds]
         self._transmission = self._transmission[inds]
         self.npts = len(self.wavelength)
+        self._set_trans_range()
+
+    def _set_trans_range(self):
+        """Store, as ``trans_range``, the wavelength range over which the
+        transmission exceeds ``min_trans`` times its maximum.  A source
+        spectrum must cover this range to fill the filter.
+        """
+        t = self._transmission
+        v = np.flatnonzero(t > t.max() * self.min_trans)
+        self.trans_range = (self._wavelength[v[0]], self._wavelength[v[-1]])
+
+    def _band_slice(self, sourcewave):
+        """Indices ``i0, i1`` such that ``sourcewave[i0:i1]`` holds every
+        source point within the wavelength range of the filter curve, plus the
+        nearest point beyond it on either side (where there is one).  Costs
+        two binary searches.
+        """
+        i0 = max(np.searchsorted(sourcewave, self._wavelength[0], side="left") - 1, 0)
+        i1 = min(np.searchsorted(sourcewave, self._wavelength[-1], side="right") + 1,
+                 len(sourcewave))
+        return i0, i1
+
+    def _check_coverage(self, sourcewave):
+        """Warn (with a `CoverageWarning`) if the source spectrum does not
+        cover ``trans_range``.
+        """
+        lo, hi = self.trans_range
+        if (sourcewave[0] > lo) or (sourcewave[-1] < hi):
+            msg = (f"The source spectrum ({sourcewave[0]:.6g}-{sourcewave[-1]:.6g} AA) "
+                   f"does not cover the transmission of filter {self.name} "
+                   f"({lo:.6g}-{hi:.6g} AA); flux beyond the spectrum is treated as zero.")
+            warnings.warn(msg, CoverageWarning, stacklevel=3)
 
     def gridify_transmission(self, dlnlam, wmin=1e2):
         """Place the transmission function on a regular grid in lnlam
@@ -201,6 +241,10 @@ class Filter(object):
         non-zero values of the transmission on this grid stored.  The indices
         corresponding to these values are stored as the `inds` attribute (a
         slice object). (with possibly a zero at either end.)
+
+        The transmission is placed on the grid with :py:func:`rebin`, so it
+        is interpolated where the grid is finer than the transmission curve
+        and averaged (preserving its integral) where the grid is coarser.
 
         Parameters
         ----------
@@ -219,9 +263,7 @@ class Filter(object):
         # filter is bracketed and every point lies exactly on the global grid
         lnlam = np.log(wmin) + np.arange(ind_min, ind_max + 1) * dlnlam
         lam = np.exp(lnlam)
-        # TODO: replace with a rebinning
-        trans = np.interp(lam, self.wavelength, self.transmission,
-                          left=0., right=0.)
+        trans = rebin(lam, self.wavelength, self.transmission)
 
         self.wmin = wmin
         self.dlnlam = dlnlam
@@ -229,6 +271,7 @@ class Filter(object):
         self._wavelength = lam
         self._transmission = trans
         self.dwave = np.gradient(lam)
+        self._set_trans_range()
 
     def get_properties(self):
         """Determine and store a number of properties of the filter and store
@@ -318,6 +361,10 @@ class Filter(object):
 
     def obj_counts_hires(self, sourcewave, sourceflux, sourceflux_unc=0):
         """Project source spectrum onto filter and return the detector signal.
+        The filter transmission is interpolated onto the source wavelengths,
+        and the product is integrated on the source wavelength grid.  This is
+        appropriate when the source is sampled more finely than the filter
+        curve.
 
         Parameters
         ----------
@@ -333,23 +380,28 @@ class Filter(object):
             Detector signal(s).
         """
         assert sourcewave[1] > sourcewave[0], "``sourcewave`` not in ascending order."
+        self._check_coverage(sourcewave)
+        i0, i1 = self._band_slice(sourcewave)
+        return self._counts_hires(sourcewave, sourceflux, i0, i1, sourceflux_unc)
+
+    def _counts_hires(self, sourcewave, sourceflux, i0, i1, sourceflux_unc=0):
+        """``obj_counts_hires`` for the source points ``i0:i1`` (from
+        ``_band_slice``), outside of which the transmission is zero.
+        """
+        sw = sourcewave[i0:i1]
         # Interpolate filter transmission to source spectrum
-        newtrans = np.interp(sourcewave, self.wavelength, self.transmission,
+        newtrans = np.interp(sw, self._wavelength, self._transmission,
                              left=0., right=0.)
 
         # Integrate lambda*f_lambda*R
-        if True in (newtrans > 0.):
-            positive = np.where(newtrans > 0.)[0]
-            edge = (positive.min() < 1) | (positive.max() >= (len(newtrans)-1))
-            # assert ~edge, "Source spectrum does not span filter."
-            ind = slice(max(positive.min() - 1, 0),
-                        min(positive.max() + 2, len(sourcewave)))
-            counts = trapezoid(sourcewave[ind] * newtrans[ind] *
-                              sourceflux[..., ind],
-                              sourcewave[ind], axis=-1)
-            return np.squeeze(counts)
-        else:
+        positive = np.flatnonzero(newtrans > 0.)
+        if len(positive) == 0:
             return float('NaN')
+        lo = max(positive[0] - 1, 0)
+        hi = min(positive[-1] + 2, len(sw))
+        flux = np.asarray(sourceflux)[..., i0 + lo:i0 + hi]
+        counts = trapezoid(sw[lo:hi] * newtrans[lo:hi] * flux, sw[lo:hi], axis=-1)
+        return np.squeeze(counts)
 
     def obj_counts_lores(self, sourcewave, sourceflux, sourceflux_unc=0):
         """Project source spectrum onto filter and return the detector
@@ -369,22 +421,52 @@ class Filter(object):
         Returns
         -------
         counts : ndarray of shape ``(N_source,)``
-            Detector signal(s).
+            Detector signal(s).  NaN for a source whose interpolated flux is
+            nowhere positive within the filter (for several sources: that has
+            no positive flux at the source points that contribute).
         """
-        sourceflux = np.squeeze(sourceflux)
-        assert sourceflux.ndim == 1, "Only a single source allowed."
         assert sourcewave[1] > sourcewave[0], "``sourcewave`` not in ascending order."
-        # Interpolate source spectrum to filter transmission
-        newflux = np.interp(self.wavelength, sourcewave, sourceflux,
-                            left=0., right=0.)
+        self._check_coverage(sourcewave)
+        i0, i1 = self._band_slice(sourcewave)
+        return self._counts_lores(sourcewave, sourceflux, i0, i1, sourceflux_unc)
 
-        # Integrate lambda*f_lambda*R
-        if True in (newflux > 0.):
-            counts = trapezoid(self.wavelength * self.transmission * newflux,
-                              self.wavelength)
-            return np.squeeze(counts)
-        else:
+    def _counts_lores(self, sourcewave, sourceflux, i0, i1, sourceflux_unc=0):
+        """``obj_counts_lores`` for the source points ``i0:i1`` (from
+        ``_band_slice``), which bracket the filter curve.
+        """
+        sw = sourcewave[i0:i1]
+        flux = np.asarray(sourceflux)[..., i0:i1]
+        fw, ft = self._wavelength, self._transmission
+        if len(sw) < 2:
+            # no overlap between the source and the filter
+            nan = np.full(flux.shape[:-1], np.nan)
+            return float('NaN') if nan.ndim == 0 else np.squeeze(nan)
+
+        if flux.ndim == 1:
+            # Interpolate source spectrum to filter transmission
+            newflux = np.interp(fw, sw, flux, left=0., right=0.)
+            # Integrate lambda*f_lambda*R
+            if True in (newflux > 0.):
+                counts = trapezoid(fw * ft * newflux, fw)
+                return np.squeeze(counts)
             return float('NaN')
+
+        # Several sources: the same interpolation and trapezoid integral,
+        # folded into one weight per source point, so that the counts for all
+        # sources are a single matrix-vector product.
+        j = np.clip(np.searchsorted(sw, fw, side="right") - 1, 0, len(sw) - 2)
+        w = (fw - sw[j]) / (sw[j + 1] - sw[j])
+        dfw = np.diff(fw)
+        q = np.zeros(len(fw))
+        q[:-1] += 0.5 * dfw
+        q[1:] += 0.5 * dfw
+        c = q * fw * ft * ((fw >= sw[0]) & (fw <= sw[-1]))
+        weights = (np.bincount(j, c * (1 - w), minlength=len(sw)) +
+                   np.bincount(j + 1, c * w, minlength=len(sw)))
+        counts = flux @ weights
+        # NaN for a source with no positive flux at the points that contribute
+        valid = np.any(flux[..., weights > 0] > 0., axis=-1)
+        return np.squeeze(np.where(valid, counts, np.nan))
 
     def obj_counts_grid(self, sourceflux, source_offset=None):
         """Project source spectrum onto filter and return the detector
@@ -422,10 +504,15 @@ class Filter(object):
                         self.wavelength * self.dwave, axis=-1)
         return np.squeeze(counts)
 
-    def obj_counts(self, sourcewave, sourceflux, lores=False, gridded=False, **extras):
+    def obj_counts(self, sourcewave, sourceflux, lores=None, gridded=False, **extras):
         """Project a spectrum onto a filter and return the detector signal.
         This method uses the keywords `lores` and `gridded` to choose between
-        the various projection algorithms.
+        the various projection algorithms.  By default it chooses between
+        ``obj_counts_hires`` and ``obj_counts_lores`` by which of the source
+        and the filter curve is sampled more densely within the filter.
+
+        A `CoverageWarning` is issued if the source spectrum does not cover the
+        wavelength range over which the filter transmits (``trans_range``).
 
         Parameters
         ----------
@@ -435,12 +522,15 @@ class Filter(object):
         sourceflux : ndarray of shape ``(N_source, N_pix)``
             Associated flux (assumed to be in erg/s/cm^2/AA)
 
-        lores : bool (optional, default: False)
-            Switch to interpolate the source spectrum onto the wavelength grid
-            of the filter transmission curve, instead of the vice-versa (which
-            is the default).  Useful for a spectrum with sparse sampling in
-            wavelength compared to the filter transmission curve (e.g. narrow
-            bands and BaSeL lores spectra)
+        lores : bool or None (optional, default: None)
+            If True, interpolate the source spectrum onto the wavelength grid
+            of the filter transmission curve (``obj_counts_lores``).  If
+            False, interpolate the transmission curve onto the source
+            wavelengths (``obj_counts_hires``).  If None, use
+            ``obj_counts_lores`` when the source has fewer points than the
+            filter curve over the range of the filter curve (counting the
+            nearest source point beyond each end), so that the more coarsely
+            sampled of the two is always the one interpolated.
 
         gridded : bool (optional, default: False)
             Switch to accomplish the filter projection via simple sums.  This
@@ -455,13 +545,16 @@ class Filter(object):
 
         """
         if gridded:
-            counts = self.obj_counts_grid(sourceflux, **extras)
-        elif lores:
-            counts = self.obj_counts_lores(sourcewave, sourceflux, **extras)
-        else:
-            counts = self.obj_counts_hires(sourcewave, sourceflux, **extras)
+            return self.obj_counts_grid(sourceflux, **extras)
 
-        return counts
+        assert sourcewave[1] > sourcewave[0], "``sourcewave`` not in ascending order."
+        self._check_coverage(sourcewave)
+        i0, i1 = self._band_slice(sourcewave)
+        if lores is None:
+            lores = (i1 - i0) < len(self._wavelength)
+        if lores:
+            return self._counts_lores(sourcewave, sourceflux, i0, i1, **extras)
+        return self._counts_hires(sourcewave, sourceflux, i0, i1, **extras)
 
     def ab_mag(self, sourcewave, sourceflux, **extras):
         """Project source spectrum onto filter and return the AB magnitude.
@@ -562,6 +655,9 @@ class FilterSet(object):
         # build the filters on that grid
         self.filters = load_filters(self.filternames, wmin=self.wmin,
                                     dlnlam=self.dlnlam, **loading_kwargs)
+        # wavelength range that a source must cover to fill each filter,
+        # from the native transmission curves
+        self.trans_range = np.array([f.trans_range for f in native])
 
     def _build_super_trans(self):
         r"""Build the global gridded transmission array. Populates FilterSet.trans, which
@@ -586,7 +682,15 @@ class FilterSet(object):
         self.frange = np.array([(f.inds.start, f.inds.stop) for f in self.filters])
 
     def interp_source(self, inwave, sourceflux):
-        """Interpolate spectra onto the global wavelength grid.
+        """Rebin spectra onto the global wavelength grid, with
+        :py:func:`rebin`.  Where the source is sampled more coarsely than the
+        grid this is linear interpolation; where it is sampled more finely,
+        each grid point gets the average of the source over its grid cell, so
+        that features narrower than a cell (e.g. emission lines) keep their
+        flux instead of being point-sampled.
+
+        A `CoverageWarning` is issued if the spectrum does not cover the
+        wavelength range over which any of the filters transmits.
 
         Parameters
         ----------
@@ -599,13 +703,17 @@ class FilterSet(object):
         Returns
         -------
         flux : ndarray of shape ``(N_pix,)`` or ``(N_pix, N_source)``
-           Interpolated flux. Note the transpose relative to input if ``N_source > 1``
+           Rebinned flux. Note the transpose relative to input if ``N_source > 1``
         """
-        sourceflux = np.atleast_2d(sourceflux)
-        # TODO: replace with scipy interpolate for vectorization?
-        # TODO replace with rebinning!!!!
-        flux = np.array([np.interp(self.lam, inwave, s, left=0, right=0)
-                         for s in sourceflux])
+        lo, hi = self.trans_range.T
+        short = (inwave[0] > lo) | (inwave[-1] < hi)
+        if np.any(short):
+            names = ", ".join(np.array(self.filternames)[short])
+            msg = (f"The source spectrum ({inwave[0]:.6g}-{inwave[-1]:.6g} AA) does not "
+                   f"cover the transmission of filter(s) {names}; flux beyond the "
+                   "spectrum is treated as zero.")
+            warnings.warn(msg, CoverageWarning, stacklevel=3)
+        flux = rebin(self.lam, inwave, np.atleast_2d(sourceflux))
         return np.squeeze(flux.T)
 
     def get_sed_maggies(self, sourceflux, sourcewave=None):
@@ -711,44 +819,74 @@ except(ImportError):
 # -------------
 
 
-def rebin(outwave, wave, trans):
-    """Rebin (instead of interpolate) transmission onto given wavelength array,
-    preserving total transmission.  This is useful if the output wavelength
-    array is more coarseley sampled than the native transmission array, to avoid
-    interpolating over important sharp features in the transmission function
+def rebin(outwave, wave, flux):
+    """Rebin a sampled function onto new wavelengths, preserving its integral.
 
-    Stripped down version of specutils.FluxConservingResampler
+    The input is taken to be the piecewise linear function through the points
+    ``(wave, flux)``, and zero outside ``wave[0]`` to ``wave[-1]``.  Each
+    output value is the average of that function over the output cell centred
+    on it.  Cell edges are the midpoints between output wavelengths; the first
+    and last cells are symmetric about their output wavelength.
 
-    FIXME: implement as NUFFT?  Do something about the jaggedness (high frequency noise)
-    introduced when the output is more finely sampled than the input?
+    The averages are differences of the exact (piecewise quadratic) cumulative
+    integral, so the cost is O((N_in + N_out) log N_in), with no N_out by N_in
+    matrix.  Where the output is sampled more finely than the input, the
+    result matches linear interpolation (exactly, at an output wavelength
+    whose cell lies within one input interval); where it is sampled more
+    coarsely, it is the flux-conserving average, so features narrower than an
+    output cell keep their integral instead of being point-sampled.
+
+    Parameters
+    ----------
+    outwave : ndarray of shape ``(N_out,)``
+        Output wavelengths, ascending, with ``N_out >= 2``.
+
+    wave : ndarray of shape ``(N_in,)``
+        Input wavelengths, ascending, with ``N_in >= 2``.
+
+    flux : ndarray of shape ``(..., N_in)``
+        Input values (e.g. transmission or flux density) at ``wave``.
+
+    Returns
+    -------
+    out : ndarray of shape ``(..., N_out)``
+        The average of the input over each output cell.
     """
-    assert np.all(np.diff(wave) > 0)
-    assert np.all(np.diff(outwave) > 0)
+    outwave = np.asarray(outwave, dtype=float)
+    wave = np.asarray(wave, dtype=float)
+    flux = np.asarray(flux, dtype=float)
+    assert (len(outwave) > 1) and (len(wave) > 1), "need at least two wavelengths"
+    assert np.all(np.diff(wave) > 0), "``wave`` not strictly ascending"
+    assert np.all(np.diff(outwave) > 0), "``outwave`` not strictly ascending"
 
-    # Assume input is based on centers, so we need to work out edges
-    edges = (wave[:-1] + wave[1:]) / 2
-    edges = np.concatenate([[2*edges[0]-edges[1]], edges, [2*edges[-1] - edges[-2]]])
-    inlo, inhi = edges[:-1], edges[1:]
-    edges = (outwave[:-1] + outwave[1:]) / 2
-    edges = np.concatenate([[2*edges[0]-edges[1]], edges, [2*edges[-1] - edges[-2]]])
-    outlo, outhi = edges[:-1], edges[1:]
+    # output cell edges
+    mid = 0.5 * (outwave[1:] + outwave[:-1])
+    edges = np.concatenate([[2 * outwave[0] - mid[0]], mid,
+                            [2 * outwave[-1] - mid[-1]]])
 
-    # Make a huge matrix of the contribution of each input bin to each output bin
-    # Basically a brute force convolution with variable width square kernel
-    l_inf = np.where(inlo > outlo[:, None], inlo, outlo[:, None])
-    l_sup = np.where(inhi < outhi[:, None], inhi, outhi[:, None])
-    resamp_mat = (l_sup - l_inf).clip(0) * (inhi - inlo)
+    # Position of each edge as a fractional index into ``wave``: the edge
+    # lies a fraction ``u`` of the way through input interval ``k``.  Edges
+    # beyond the input are moved to its ends, where the input becomes zero.
+    # (np.interp finds the intervals faster than np.searchsorted does.)
+    n = len(wave)
+    pos = np.interp(edges, wave, np.arange(n, dtype=float))
+    k = np.minimum(pos.astype(np.intp), n - 2)
+    u = pos - k
 
-    # remove any contribution to output bins that aren't totally within the interval of the original bins.
-    left_clip = np.where(outlo - inlo[0] < 0, 0, 1)
-    right_clip = np.where(inhi[-1] - outhi < 0, 0, 1)
-    keep_overlapping_matrix = left_clip * right_clip
-    resamp_mat *= keep_overlapping_matrix[:, None]
+    # Integral of each input interval, and its cumulative sum
+    dw = np.diff(wave)
+    interval = 0.5 * (flux[..., 1:] + flux[..., :-1]) * dw
+    cum = np.concatenate([np.zeros(flux.shape[:-1] + (1,)),
+                          np.cumsum(interval, axis=-1)], axis=-1)
 
-    # Do the convolution
-    out = np.dot(resamp_mat, trans) / resamp_mat.sum(axis=-1)
+    # Integral from the start of interval k to the edge: a fraction u of the
+    # interval's trapezoid, less the quadratic term from the slope across it
+    partial = u * interval[..., k] - 0.5 * u * (1 - u) * (np.diff(flux, axis=-1) * dw)[..., k]
+    # Difference the two parts separately, so that the cumulative sums cancel
+    # exactly for cells within one input interval
+    integral = np.diff(cum[..., k], axis=-1) + np.diff(partial, axis=-1)
 
-    return out
+    return integral / np.diff(edges)
 
 
 def load_filters(filternamelist, **kwargs):

@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 
+import warnings
 import numpy as np
 from numpy.testing import assert_allclose
 
@@ -207,6 +208,129 @@ def test_solar_spectrum():
     f = observate.Filter("jwst_f1000w")
     lores = f.ab_mag(solar[:, 0], solar[:, 1], lores=True)
     assert abs(f.solar_ab_mag - lores) < 0.01
+
+
+def _reference_counts(f, sw, sf, nsub=8):
+    """Projection of the piecewise linear source through the piecewise linear
+    filter curve, integrated on a grid much finer than either."""
+    try:
+        from numpy import trapezoid
+    except ImportError:
+        from numpy import trapz as trapezoid
+    x = np.union1d(sw, f.wavelength)
+    x = x[(x >= f.wavelength[0]) & (x <= f.wavelength[-1])]
+    fine = np.concatenate([np.linspace(a, b, nsub, endpoint=False)
+                           for a, b in zip(x[:-1], x[1:])] + [x[-1:]])
+    return trapezoid(fine * np.interp(fine, f.wavelength, f.transmission) *
+                     np.interp(fine, sw, sf), fine)
+
+
+def test_auto_projection():
+    """By default obj_counts interpolates whichever of the source and the
+    filter curve is sampled more coarsely within the filter."""
+    from sedpy.reference_spectra import solar
+    # coarse source, narrow band: interpolating the filter onto the source
+    # (lores=False) point-samples the filter curve
+    sw, sf = solar[:, 0].astype(float), solar[:, 1].astype(float)
+    f = observate.Filter("jwst_f164n")
+    ref = _reference_counts(f, sw, sf)
+    assert abs(f.obj_counts(sw, sf) / ref - 1) < 1e-4
+    assert abs(f.obj_counts(sw, sf, lores=False) / ref - 1) > 1e-2, "not exercising the coarse case"
+    # the cached solar magnitude uses the default projection
+    assert abs(f.solar_ab_mag + 2.5 * np.log10(ref / f.ab_zero_counts)) < 1e-4
+
+    # high resolution source with absorption lines, filter curve tabulated at
+    # ~30 points: interpolating the source onto the filter (lores=True)
+    # point-samples the lines
+    sw = np.exp(np.arange(np.log(3e3), np.log(1e4), 1e-4))
+    rng = np.random.default_rng(1)
+    lines = np.sum([np.exp(-0.5 * ((sw - c) / 0.8)**2) for c in rng.uniform(3e3, 1e4, 400)], axis=0)
+    sf = (sw / 5e3)**-2 * (1 - 0.5 * lines.clip(0, 0.9))
+    for name in ["subaru_suprimecam_ia484", "bessell_B"]:
+        f = observate.Filter(name)
+        ref = _reference_counts(f, sw, sf, nsub=4)
+        assert abs(f.obj_counts(sw, sf) / ref - 1) < 1e-4, name
+        assert abs(f.obj_counts(sw, sf, lores=True) / ref - 1) > 1e-2, f"{name}: not exercising the lines case"
+
+
+def test_lores_multiple_sources():
+    """obj_counts_lores accepts several sources, giving the same counts as one
+    source at a time, with the same output shapes as obj_counts_hires."""
+    from sedpy.reference_spectra import solar
+    sw = solar[:, 0].astype(float)
+    rng = np.random.default_rng(2)
+    sf = solar[:, 1] * rng.uniform(0.5, 2.0, (6, 1))
+    f = observate.Filter("jwst_f164n")
+    multi = f.obj_counts_lores(sw, sf)
+    assert multi.shape == (6,)
+    assert_allclose(multi, [f.obj_counts_lores(sw, s) for s in sf], rtol=1e-12)
+    assert np.ndim(f.obj_counts_lores(sw, sf[:1])) == 0
+    mags = observate.getSED(sw, sf, observate.load_filters(["jwst_f164n", "sdss_r0"]))
+    assert mags.shape == (6, 2)
+
+
+def test_coverage_warning():
+    """A CoverageWarning is issued when, and only when, the source spectrum
+    does not cover the wavelengths where the filter transmits."""
+    from sedpy.observate import CoverageWarning, FilterSet
+    sw, sf = observate.vega.T
+    f = observate.Filter("sdss_r0")
+    cut = sw > 0.5 * (f.trans_range[0] + f.trans_range[1])
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        f.ab_mag(sw, sf)
+        FilterSet(["sdss_g0", "sdss_r0"]).get_sed_maggies(sf, sourcewave=sw)
+    assert not [x for x in w if issubclass(x.category, CoverageWarning)]
+    for call in [lambda: f.ab_mag(sw[cut], sf[cut]),
+                 lambda: f.obj_counts_hires(sw[cut], sf[cut]),
+                 lambda: f.obj_counts_lores(sw[cut], sf[cut]),
+                 lambda: FilterSet(["sdss_g0", "sdss_r0"]).get_sed_maggies(sf[cut], sourcewave=sw[cut])]:
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            call()
+        msgs = [str(x.message) for x in w if issubclass(x.category, CoverageWarning)]
+        assert len(msgs) == 1 and "sdss_r0" in msgs[0], msgs
+
+
+def test_rebin():
+    """rebin interpolates where the output is finer than the input, and
+    preserves the integral where it is coarser."""
+    from sedpy.observate import rebin
+    # finer output: an output cell inside one input interval gets the value
+    # of the linear interpolant at its centre (output points evenly spaced,
+    # so the centres are the output points)
+    x = np.linspace(1000., 2000., 11)
+    y = np.sin(x / 50.) + 2
+    xo = np.linspace(1000., 2000., 1001)[5:-5]
+    inside = np.floor((xo - 0.5) / 100.) == np.floor((xo + 0.5) / 100.)
+    assert_allclose(rebin(xo, x, y)[inside], np.interp(xo, x, y)[inside], rtol=1e-12)
+    # coarser output: a line narrower than an output cell keeps its flux,
+    # which interpolation does not
+    xf = np.linspace(1000., 2000., 100001)
+    yf = 1 + 50 * np.exp(-0.5 * ((xf - 1500.3) / 0.2)**2)
+    xc = np.linspace(1000., 2000., 201)
+    total = np.sum(np.diff(xf) * 0.5 * (yf[1:] + yf[:-1]))
+    rc = rebin(xc, xf, yf)
+    widths = np.diff(np.concatenate([[xc[0] - 2.5], 0.5 * (xc[1:] + xc[:-1]), [xc[-1] + 2.5]]))
+    assert_allclose(np.sum(rc * widths), total, rtol=1e-12)
+    assert abs(np.sum(np.interp(xc, xf, yf) * widths) / total - 1) > 1e-2
+    # zero beyond the input, and several spectra at once
+    assert_allclose(rebin([0., 10., 20.], [12., 30.], [1., 1.]), [0., 0.3, 1.])
+    assert rebin(xc, xf, np.vstack([yf, 2 * yf, 3 * yf])).shape == (3, len(xc))
+
+
+def test_filterset_rebin_lines():
+    """A FilterSet on a coarse grid rebins a high resolution source, so that
+    emission lines narrower than a grid cell keep their flux."""
+    from sedpy.observate import FilterSet
+    sw = np.exp(np.arange(np.log(3e3), np.log(1.1e4), 1e-4))
+    sf = (sw / 5e3)**-2
+    for lc in (4861.3, 5006.8, 6562.8, 6583.4, 8000.):
+        sf = sf + 5 * np.exp(-0.5 * ((sw - lc) / 1.0)**2)
+    names = ["sdss_g0", "sdss_r0", "sdss_i0"]
+    direct = observate.getSED(sw, sf, observate.load_filters(names), linear_flux=True)
+    fs = FilterSet(names, dlnlam=1e-3)
+    assert_allclose(fs.get_sed_maggies(sf, sourcewave=sw), direct, rtol=1e-4)
 
 
 def test_chevallard():

@@ -1,5 +1,39 @@
 .. :changelog:
 
+Unreleased
+----------
+
+Filter projections
+^^^^^^^^^^^^^^^^^^
+
+* ``Filter.obj_counts`` (and so ``ab_mag``, ``vega_mag`` and ``getSED`` with a
+  list of filters) now chooses the projection method by default
+  (``lores=None``): the source spectrum is interpolated onto the filter curve
+  when it has fewer points than the curve over the filter's wavelength range,
+  and the curve onto the source otherwise.  This fixes errors of up to tens of
+  percent for narrow filters on coarsely sampled spectra.  Pass
+  ``lores=False`` for the previous default.
+* The cached ``solar_ab_mag`` values change accordingly, by up to 0.06 mag for
+  JWST narrow bands; ``ab_to_vega`` changes by at most 0.003 mag.
+* New ``CoverageWarning``, issued when a source spectrum does not cover the
+  wavelengths where a filter transmits (``Filter.trans_range``).  Flux beyond
+  the spectrum is still treated as zero.
+* ``Filter.obj_counts_lores`` accepts several sources, of shape
+  ``(N_source, N_pix)``.
+* ``Filter.obj_counts_hires`` is faster: it interpolates the transmission only
+  at the source wavelengths within the filter.
+* ``rebin`` treats its input as piecewise linear and computes cell averages
+  from the cumulative integral, without an N_out by N_in matrix.  It matches
+  linear interpolation where the output is finer than the input, and
+  conserves the integral where it is coarser.  Output cells are centred on the
+  output wavelengths, cells beyond the input are averaged with zero (no longer
+  NaN), and the third argument is renamed from ``trans`` to ``flux``.
+* ``FilterSet`` puts source spectra (``interp_source``) and transmission curves
+  (``Filter.gridify_transmission``) on its wavelength grid with ``rebin``, so
+  that features narrower than a grid cell keep their flux.  This makes
+  ``get_sed_maggies`` with a ``sourcewave`` about 2x slower.
+
+
 v0.4.1 (2025-09-05)
 -------------------
 
