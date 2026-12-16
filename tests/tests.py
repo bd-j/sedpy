@@ -143,6 +143,22 @@ def test_filter_cols():
     assert (filt_mean.name != filt_sca01.name)
 
 
+def test_roman_sca_columns():
+    """All 18 Roman SCA columns load, in SCA order. Reference pivots are
+    computed directly from the GSFC Roman_effarea_v8_SCA??_20240301 tables
+    (equivalently STPSF WFI?? throughputs)."""
+    for band in ["f062", "f087", "f106", "f129", "f146", "f158", "f184", "f213"]:
+        scas = [observate.Filter(f"roman_wfi_{band}", trans_colname=f"sca{i:02d}")
+                for i in range(1, 19)]
+        assert len(set(f.name for f in scas)) == 18
+    ref = {"f062": {1: 6301.3, 2: 6280.3, 9: 6262.4, 18: 6274.8},
+           "f213": {1: 21369.7, 2: 21356.4, 9: 21259.0, 18: 21261.8}}
+    for band, pivots in ref.items():
+        for sca, wp in pivots.items():
+            f = observate.Filter(f"roman_wfi_{band}", trans_colname=f"sca{sca:02d}")
+            assert_allclose(f.wave_pivot, wp, atol=0.1)
+
+
 def test_filter_properties():
     """Compare to the values obtained from the K-correct code
     (which uses a slightly different Vega spectrum)

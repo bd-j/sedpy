@@ -166,7 +166,11 @@ each module.
 
 The default Roman filters are averages over the 18 available SCAs. However, by
 asking for `trans_colname="sca??"` you can obtain the transmission curve for the
-`??`th SCA (beginning with `sca01`)
+`??`th SCA (`sca01` through `sca18`). These follow the SCA numbering of the GSFC
+`Roman_effarea_v8_SCA??_20240301` tables, which is the same as the STPSF
+detector names `WFI01`-`WFI18`; the curves are identical to the STPSF (2.2.0,
+2.3.0) WFI throughputs up to a constant collecting area of 3.6077 m^2. (Prior to
+12/26 the per-SCA columns were mislabeled, and `sca18` was not accessible.)
 
 ### SPHEREx
 
