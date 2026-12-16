@@ -221,6 +221,23 @@ def test_chevallard():
         assert_allclose(attenuation.chevallard(wave, tau_v=tau_v), expected, rtol=1e-12)
 
 
+def test_attenuation_scalar_input():
+    """Scalar (and list) wavelengths give the same values as arrays, and a
+    scalar wavelength gives a scalar."""
+    from sedpy import attenuation
+    wave = np.array([1100., 1500., 2175., 5500., 1.2e4, 4e4])
+    for curve in [attenuation.conroy, attenuation.cardelli,
+                  attenuation.smc, attenuation.lmc]:
+        vec = curve(wave, tau_v=2.0)
+        assert vec.shape == wave.shape
+        for w, v in zip(wave, vec):
+            s = curve(w, tau_v=2.0)
+            assert np.ndim(s) == 0, f"{curve.__name__} returned shape {np.shape(s)} for a scalar"
+            assert_allclose(s, v, rtol=1e-12)
+        assert_allclose(curve(list(wave), tau_v=2.0), vec, rtol=1e-12)
+        assert curve(wave[None, :], tau_v=2.0).shape == (1, len(wave))
+
+
 def test_filter_properties():
     """Compare to the values obtained from the K-correct code
     (which uses a slightly different Vega spectrum)

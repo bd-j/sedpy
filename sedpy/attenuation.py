@@ -177,8 +177,9 @@ def conroy(wave, tau_v=1, R_v=3.1, f_bump=0.6, **kwargs):
     :returns tau:
         The optical depth at each wavelength.
     """
-    x = 1e4 / wave
-    nx = x.shape[0]
+    wave = np.asarray(wave, dtype=float)
+    shape = wave.shape
+    x = 1e4 / np.atleast_1d(wave)
     a = np.zeros_like(x)
     b = np.zeros_like(x)
 
@@ -230,7 +231,8 @@ def conroy(wave, tau_v=1, R_v=3.1, f_bump=0.6, **kwargs):
 
     alam[xuv] = (x8 / x[xuv])**(-1.3) * a8
 
-    return tau_v * alam
+    # [()] turns a 0-d result into a scalar
+    return tau_v * alam.reshape(shape)[()]
 
 
 def wg00(wave, tau_v=1, geometry='SHELL', composition='MW',
@@ -266,7 +268,9 @@ def cardelli(wave, tau_v=1, R_v=3.1, **kwargs):
     """
     # if (wave < 1e3).any() :
     #     warnings.warn('Cardelli: extinction not defined (set to zero) below 1000AA')
-    mic = wave*1e-4
+    wave = np.asarray(wave, dtype=float)
+    shape = wave.shape
+    mic = np.atleast_1d(wave) * 1e-4
     x_sup, x_inf = 10.0, 0.3
     x = 1 / mic
     a = np.zeros_like(x)
@@ -308,7 +312,8 @@ def cardelli(wave, tau_v=1, R_v=3.1, **kwargs):
     b[w4] = 13.670 + 4.257 * y - 0.420 * y**2. + 0.374 * y**3.
 
     tau = a + b / R_v
-    return tau_v * tau
+    # [()] turns a 0-d result into a scalar
+    return tau_v * tau.reshape(shape)[()]
 
 
 def smc(wave, tau_v=1, **kwargs):
@@ -324,6 +329,7 @@ def smc(wave, tau_v=1, **kwargs):
     :returns tau:
         The optical depth at each wavelength.
     """
+    wave = np.asarray(wave, dtype=float)
     if (wave < 1e3).any():
         warnings.warn('SMC: extinction extrapolation below 1000AA is poor')
     mic = wave * 1e-4
@@ -357,6 +363,7 @@ def lmc(wave, tau_v=1, **kwargs):
     :returns tau:
         The optical depth at each wavelength.
     """
+    wave = np.asarray(wave, dtype=float)
     if (wave < 1e3).any():
         warnings.warn('LMC: extinction extrapolation below 1000AA is poor')
     mic = wave * 1e-4
