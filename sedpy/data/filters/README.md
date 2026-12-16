@@ -170,7 +170,10 @@ asking for `trans_colname="sca??"` you can obtain the transmission curve for the
 
 ### SPHEREx
 
-There are 6 `SPHEREx` 'bands' beginning with `band1`, each having 17 channels per band accessed using `trans_colname='ch??'`, beginning with `ch01`.  So, e.g. ``filt=Filter("spherex_band2", trans_colname="ch14")`` gets you the 14th channel of the 2nd band.
+The SPHEREx curves are the in-flight curves from M. Ashby (June 2026), corrected for the curvature of the channel traces on the detectors and for the wavelength offsets measured from planetary nebula emission lines. They are available in two forms:
+
+* **One file per band:** there are 6 `SPHEREx` 'bands' beginning with `band1`, each having 17 channels per band accessed using `trans_colname='ch??'`, from `ch01` to `ch17`. Within each band the channels follow the SPHEREx sub-channel numbering, so **`ch01` is the reddest channel and `ch17` the bluest**. So, e.g. ``filt=Filter("spherex_band2", trans_colname="ch14")`` gets you the 14th channel of the 2nd band, which is the 4th bluest channel of that band.
+* **One file for all bands:** [`spherex`](./spherex.par) contains the same 102 channels on a common wavelength grid, accessed using `trans_colname='ch???'` from `ch001` to `ch102`. **These are numbered by increasing wavelength**, so `ch001` is the bluest channel of band 1 and `ch102` the reddest channel of band 6. Channel `chNNN` of `spherex`, with `NNN = 17*(b-1) + c`, is channel `ch{18-c}` of `spherex_band{b}`. E.g. ``Filter("spherex", trans_colname="ch021")`` is the same curve as ``Filter("spherex_band2", trans_colname="ch14")``.
 
 ### Spitzer Space Telescope
 
