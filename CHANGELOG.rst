@@ -1,6 +1,6 @@
 .. :changelog:
 
-Unreleased
+v0.5.0 (2026-12-18)
 ----------
 
 Filter projections
@@ -32,6 +32,29 @@ Filter projections
   (``Filter.gridify_transmission``) on its wavelength grid with ``rebin``, so
   that features narrower than a grid cell keep their flux.  This makes
   ``get_sed_maggies`` with a ``sourcewave`` about 2x slower.
+
+Updated Filter Curves
+^^^^^^^^^^^^^^^^^^^^^
+
+* Gaia curves updated to DR4. (E)DR3 curves are still available as ``'gaia_*_dr3')``. (h/t @pacargile)
+* SPHEREX single file curves restored, all curves updated.
+* NIRCam updated to v7
+* MIRI uopdated to ETC4.0 (h/t @lboogaard)
+* Roman per-SCA column numbering fixed
+* Fixes for Hipparcos B curve
+* Notes for all curves with substantial red or blue leaks, or out of band pedestals (likely noise)
+
+New Filter Curves
+^^^^^^^^^^^^^^^^^
+
+* JWST NIRCam narrow bands
+* Euclid VIS and NISP curves (h/t @stevet40)
+
+Other Changes
+^^^^^^^^^^^^^
+
+* Fourier upsampling in smoothspec for dense output grids (h/t @Nikhil0504)
+* Attenuation curves: fix slope in Chavallard attenuation, remove the broken powerlaw curve.
 
 
 v0.4.1 (2025-09-05)
